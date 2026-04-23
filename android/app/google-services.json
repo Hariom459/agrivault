@@ -1,0 +1,54 @@
+{
+  "project_info": {
+    "project_number": "447911801196",
+    "project_id": "agrivault-95221",
+    "storage_bucket": "agrivault-95221.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:447911801196:android:f4b32aa2da48b97b888349",
+        "android_client_info": {
+          "package_name": "com.example.agrivault"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "447911801196-ib6fiini75v1qs21d24sh4i5e0r7jfig.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.agrivault",
+            "certificate_hash": "f8fc38a754ff0c20643f73af4e72083644475808"
+          }
+        },
+        {
+          "client_id": "447911801196-v4feigtq7htn1524n0ob0u5bpahog71c.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDVi1pAHVlXB4Te0gGuNlN8R2z96Qq9UPk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "447911801196-v4feigtq7htn1524n0ob0u5bpahog71c.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "447911801196-7it466mh3vhtup1g0qpp680b0jekda4m.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.agrivault"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

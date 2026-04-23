@@ -1,0 +1,129 @@
+# AgriVault — Security & UX Enhancement Plan
+
+Make AgriVault fully leak-proof, settings-rich, and user-friendly through four targeted pillars.
+
+## User Review Required
+
+> [!CAUTION]
+> **Plain-text passwords discovered.** [local_auth_service.dart](file:///c:/Flutter/Projects/agrivault/lib/services/local_auth_service.dart) stores and compares passwords as plain text in SQLite. This is a critical vulnerability — any file-system access exposes all user credentials. The plan hashes passwords with `crypto` (SHA-256 + salt) immediately.
+
+> [!WARNING]
+> **SQLite is not encrypted.** The `agrivault.db` file on device is fully readable without a password. We will add `flutter_secure_storage` to protect the local PIN/biometric preference, and SHA-256 hash all passwords. Full DB encryption (`sqflite_sqlcipher`) requires a native build change and is noted as a future upgrade — not included here to avoid breaking the current build.
+
+> [!IMPORTANT]
+> **Biometric availability is device-dependent.** If a device has no fingerprint/face sensor, the app lock will fall back to a 4-digit PIN. I'll use the `local_auth` package for this.
+
+---
+
+## Proposed Changes
+
+### 🔐 Security Layer
+
+#### [MODIFY] [local_auth_service.dart](file:///c:/Flutter/Projects/agrivault/lib/services/local_auth_service.dart)
+- Hash passwords with **SHA-256 + per-user salt** using the `crypto` package before storing
+- [registerUser()](file:///c:/Flutter/Projects/agrivault/lib/services/local_auth_service.dart#11-29): generate a random salt + compute `hash(salt + password)`, store both
+- [loginUser()](file:///c:/Flutter/Projects/agrivault/lib/services/local_auth_service.dart#32-56): re-compute hash using stored salt and compare — never compare plain text
+
+#### [MODIFY] [database_helper.dart](file:///c:/Flutter/Projects/agrivault/lib/services/database_helper.dart)
+- Bump DB version to **5**, add migration to add a `salt` column to the `users` table
+- Update [createUser()](file:///c:/Flutter/Projects/agrivault/lib/services/database_helper.dart#81-85) to accept and store a `salt` field
+- Update [getUserByEmail()](file:///c:/Flutter/Projects/agrivault/lib/services/database_helper.dart#85-90) return (already returns full row — no change needed)
+
+#### [NEW] `lib/services/app_lock_service.dart`
+- Wraps `local_auth` package for biometric authentication
+- Wraps `flutter_secure_storage` to persist:
+  - `appLockEnabled` (bool)
+  - `userPin` (4-digit PIN, stored securely)
+- Exposes: `isLockEnabled()`, `enableLock()`, `disableLock()`, `authenticate()`
+
+---
+
+### ⚙️ Settings Enhancements
+
+#### [NEW] `lib/providers/theme_provider.dart`
+- `ChangeNotifier` that holds `ThemeMode` (light/dark/system)
+- Persists the chosen mode using `flutter_secure_storage`
+
+#### [MODIFY] [main.dart](file:///c:/Flutter/Projects/agrivault/lib/main.dart)
+- Wrap `MaterialApp` with both `ProfileProvider` and new `ThemeProvider`
+- Add `darkTheme` and `themeMode` driven by `ThemeProvider`
+- Add `/app_lock` route for the biometric/PIN lock screen
+
+#### [MODIFY] [home_page.dart](file:///c:/Flutter/Projects/agrivault/lib/pages/home_page.dart)
+- Add **Summary Card** below the greeting: shows total sales this month vs all-time
+- Add [_buildSettingsDrawer](file:///c:/Flutter/Projects/agrivault/lib/pages/home_page.dart#73-129) enhancements:
+  - **Dark Mode** toggle — actually calls `ThemeProvider.toggleTheme()`
+  - **App Lock** toggle — calls `AppLockService.enableLock()` / `disableLock()`
+  - **Auto-Logout** setting tile (navigates to sub-dialog with 5 / 15 / 30 min options)
+  - **Export CSV** tile — exports all transactions to a `.csv` file in downloads
+
+#### [NEW] `lib/pages/app_lock_screen.dart`
+- Shown at app launch when `appLockEnabled == true`
+- Prompts biometric, falls back to PIN entry
+- On success → routes to `/home`; on cancel → exits app
+
+---
+
+### 🎨 UX Improvements
+
+#### [MODIFY] [history_page.dart](file:///c:/Flutter/Projects/agrivault/lib/pages/history_page.dart)
+- Replace hard-delete with **Undo Delete**: use `ScaffoldMessenger.showSnackBar` with an "Undo" action (3-second window), only commit the delete if the user doesn't undo
+
+#### [MODIFY] [home_page.dart](file:///c:/Flutter/Projects/agrivault/lib/pages/home_page.dart)
+- Same Undo Delete on the home page's [RecentHistoryCard](file:///c:/Flutter/Projects/agrivault/lib/pages/home_page.dart#326-401)
+
+#### [MODIFY] [transaction_details_page.dart](file:///c:/Flutter/Projects/agrivault/lib/pages/transaction_details_page.dart)
+- Add a **Share as Text** button: formats all transaction fields into a clean readable text string and calls `share_plus` (already a dependency)
+
+---
+
+### 📦 New Dependencies (pubspec.yaml)
+
+| Package | Purpose |
+|---|---|
+| `crypto: ^3.0.3` | SHA-256 password hashing |
+| `local_auth: ^2.3.0` | Biometric / device PIN authentication |
+| `flutter_secure_storage: ^9.2.2` | Secure key-value storage for PIN & settings |
+
+---
+
+## Verification Plan
+
+### Manual Testing Steps
+
+1. **Password Hashing**
+   - Register a new user via email/password
+   - Use a SQLite browser (or `adb shell`) to inspect `agrivault.db` → `users` table
+   - Confirm the `password` column contains a hash (not the original text) and a `salt` column is populated
+
+2. **App Lock — Biometric**
+   - Enable App Lock from Settings drawer
+   - Close and reopen the app
+   - Confirm the biometric/PIN prompt appears before the home screen
+
+3. **App Lock — fallback PIN**
+   - On a device/emulator without biometrics, enable App Lock
+   - Confirm a 4-digit PIN setup screen appears; set PIN
+   - Reopen app → confirm PIN entry is required
+
+4. **Dark Mode**
+   - Toggle Dark Mode in Settings drawer → confirm app theme changes immediately
+   - Kill and reopen app → confirm theme persists
+
+5. **Undo Delete**
+   - On History page, delete a transaction
+   - Confirm a Snackbar appears with an "Undo" button
+   - Tap Undo → confirm the transaction is restored (not deleted from DB)
+   - Delete again without tapping Undo → confirm it is permanently gone after 3 s
+
+6. **CSV Export**
+   - Tap "Export CSV" from Settings
+   - Confirm a `.csv` file is saved/shared with correct transaction data
+
+7. **Summary Card**
+   - Add a few transactions for the current month
+   - Confirm Home page card shows the correct monthly total and all-time total
+
+8. **Share Transaction**
+   - Open any transaction details
+   - Tap Share → confirm a formatted text summary is shared via the system share sheet

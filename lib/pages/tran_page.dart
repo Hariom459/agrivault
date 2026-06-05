@@ -1,15 +1,23 @@
 import 'package:agrivault/models/transaction_model.dart';
+import 'package:agrivault/services/database_helper.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:animated_custom_dropdown/custom_dropdown.dart';
 import 'package:agrivault/pages/style_pages/styled_components.dart';
 import 'package:agrivault/providers/profile_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:agrivault/utils/app_constants.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 class TransactionPage extends StatefulWidget {
   final void Function(Transaction) onSave;
+  final TransactionMode mode;
 
-  const TransactionPage({super.key, required this.onSave});
+  const TransactionPage({
+    super.key,
+    required this.onSave,
+    this.mode = TransactionMode.general,
+  });
 
   @override
   State<TransactionPage> createState() => _TransactionPageState();
@@ -28,8 +36,79 @@ class _TransactionPageState extends State<TransactionPage> {
   double totalAmount = 0;
   String selectedGrain = "Grain type";
   String selectedPayment = "Select";
-  final grains = const ["Wheat (गेहूँ)", "Toor Dal (तुअर दाल)", "Sorghum (ज्वार)", "Chickpeas (चना)", "Pearl Millet (बाजरा)", "Maize (मक्का)", "Soybean (सोयाबीन)"];
-  final payments = const ["Cash", "Cheque", "Online"];
+  List<String> customerSuggestions = [];
+  final grains = const [
+    "Wheat (गेहूँ)",
+    "Toor Dal (तुअर दाल)",
+    "Sorghum (ज्वार)",
+    "Chickpeas (चना)",
+    "Pearl Millet (बाजरा)",
+    "Maize (मक्का)",
+    "Soybean (सोयाबीन)"
+  ];
+  final payments = const ["Cash", "Cheque", "Online", "Credit"];
+
+  bool get isCleaningWork => widget.mode == TransactionMode.cleaningPackaging;
+
+  CustomDropdownDecoration _dropdownDecoration(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final borderColor = isDark ? theme.dividerColor : kPrimary;
+    final radius = BorderRadius.circular(8);
+
+    return CustomDropdownDecoration(
+      closedFillColor: theme.cardColor,
+      expandedFillColor: theme.cardColor,
+      closedBorder: Border.all(color: borderColor),
+      expandedBorder: Border.all(
+        color: kPrimary,
+      ),
+      closedBorderRadius: radius,
+      expandedBorderRadius: radius,
+      hintStyle: GoogleFonts.inter(
+        color: theme.colorScheme.onSurface.withValues(alpha: 0.52),
+        fontSize: 14.5,
+      ),
+      headerStyle: GoogleFonts.inter(
+        color: theme.colorScheme.onSurface,
+        fontSize: 15,
+        fontWeight: FontWeight.w500,
+      ),
+      listItemStyle: GoogleFonts.inter(
+        color: theme.colorScheme.onSurface,
+        fontSize: 14.5,
+      ),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCustomerSuggestions();
+  }
+
+  @override
+  void dispose() {
+    customerNameController.dispose();
+    quantityController.dispose();
+    chargesController.dispose();
+    labourQtyController.dispose();
+    labourAmtController.dispose();
+    ppBagsController.dispose();
+    ppAmtController.dispose();
+    medBallsController.dispose();
+    medAmtController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadCustomerSuggestions() async {
+    final names = await DatabaseHelper().getCustomerNameSuggestions();
+    if (mounted) {
+      setState(() {
+        customerSuggestions = names;
+      });
+    }
+  }
 
   void calculateTotal() {
     final qty = int.tryParse(quantityController.text) ?? 0;
@@ -40,7 +119,8 @@ class _TransactionPageState extends State<TransactionPage> {
     final ppAmt = int.tryParse(ppAmtController.text) ?? 0;
     final medBalls = int.tryParse(medBallsController.text) ?? 0;
     final medAmt = int.tryParse(medAmtController.text) ?? 0;
-    final extra = (labourQty * labourAmt) + (ppBags * ppAmt) + (medBalls * medAmt);
+    final extra =
+        (labourQty * labourAmt) + (ppBags * ppAmt) + (medBalls * medAmt);
     final total = (qty * charge) + extra;
     setState(() {
       totalAmount = total.toDouble();
@@ -48,15 +128,22 @@ class _TransactionPageState extends State<TransactionPage> {
   }
 
   void _saveTransaction() {
-    if (customerNameController.text.isEmpty || selectedGrain == "Grain type" || quantityController.text.isEmpty || selectedPayment == "Select") {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please fill all required fields.'), backgroundColor: Colors.red));
+    if (customerNameController.text.isEmpty ||
+        selectedGrain == "Grain type" ||
+        quantityController.text.isEmpty ||
+        selectedPayment == "Select") {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Please fill all required fields.'),
+          backgroundColor: Colors.red));
       return;
     }
 
     // ✨ FIX: Get the current user profile from the provider
-    final profileProvider = Provider.of<ProfileProvider>(context, listen: false);
+    final profileProvider =
+        Provider.of<ProfileProvider>(context, listen: false);
 
     final newTransaction = Transaction(
+      mode: widget.mode,
       customerName: customerNameController.text,
       grainType: selectedGrain,
       quantity: int.tryParse(quantityController.text) ?? 0,
@@ -76,7 +163,9 @@ class _TransactionPageState extends State<TransactionPage> {
       chargesPerQuintal: int.tryParse(chargesController.text),
     );
     widget.onSave(newTransaction);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Transaction Saved Successfully!'), backgroundColor: Colors.green));
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Transaction Saved Successfully!'),
+        backgroundColor: Colors.green));
     Navigator.pop(context);
   }
 
@@ -86,17 +175,39 @@ class _TransactionPageState extends State<TransactionPage> {
       builder: (_) => Dialog(
         backgroundColor: Colors.transparent,
         child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(color: kCardBackground, borderRadius: BorderRadius.circular(25), border: Border.all(color: kPrimaryColor, width: 2)),
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
+            borderRadius: BorderRadius.circular(25),
+            border: Border.all(color: kPrimary, width: 2),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text("More Options", textAlign: TextAlign.center, style: TextStyle(color: kPrimaryColor, fontSize: 15, fontWeight: FontWeight.bold, decoration: TextDecoration.underline)),
+              Text("More Options",
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.inter(
+                      color: kPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      decoration: TextDecoration.underline)),
               const SizedBox(height: 10),
-              OptionRow(label: "Extra labour charges", leftCtrl: labourQtyController, rightCtrl: labourAmtController, leftHint: "Quantity"),
-              OptionRow(label: "PP Bags", leftCtrl: ppBagsController, rightCtrl: ppAmtController, leftHint: "No. of Bags"),
-              OptionRow(label: "Medicine ball", leftCtrl: medBallsController, rightCtrl: medAmtController, leftHint: "No. of balls"),
+              OptionRow(
+                  label: "Extra labour charges",
+                  leftCtrl: labourQtyController,
+                  rightCtrl: labourAmtController,
+                  leftHint: "Quantity"),
+              OptionRow(
+                  label: "PP Bags",
+                  leftCtrl: ppBagsController,
+                  rightCtrl: ppAmtController,
+                  leftHint: "No. of Bags"),
+              OptionRow(
+                  label: "Medicine ball",
+                  leftCtrl: medBallsController,
+                  rightCtrl: medAmtController,
+                  leftHint: "No. of balls"),
               const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
@@ -105,8 +216,19 @@ class _TransactionPageState extends State<TransactionPage> {
                     calculateTotal();
                     Navigator.of(context).pop();
                   },
-                  style: filledBtn,
-                  child: const Text("OK", style: buttonTextStyle),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: kPrimary,
+                    foregroundColor: const Color.fromARGB(255, 255, 255, 255),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                  ),
+                  child: Text("OK",
+                      style: GoogleFonts.inter(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600)),
                 ),
               )
             ],
@@ -119,12 +241,16 @@ class _TransactionPageState extends State<TransactionPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: Colors.transparent,
         elevation: 0,
         automaticallyImplyLeading: false,
-        title: const Text("Transaction", style: TextStyle(fontSize: 25, fontWeight: FontWeight.w500, color: Colors.black)),
+        title: Text(widget.mode.label,
+            style: GoogleFonts.inter(
+                fontSize: 22,
+                fontWeight: FontWeight.w600,
+                color: Theme.of(context).colorScheme.onSurface)),
         centerTitle: true,
         leading: GestureDetector(
           onTap: () => Navigator.pop(context),
@@ -137,14 +263,15 @@ class _TransactionPageState extends State<TransactionPage> {
           Consumer<ProfileProvider>(
             builder: (context, profileProvider, child) {
               return GestureDetector(
-                onTap: () => Navigator.pushNamed(context, '/info', arguments: 'transaction'),
+                onTap: () => Navigator.pushNamed(context, '/info',
+                    arguments: 'transaction'),
                 child: Container(
                   width: 52,
                   height: 52,
                   margin: const EdgeInsets.only(right: 12),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: kPrimaryColor),
+                    border: Border.all(color: kPrimary),
                     image: DecorationImage(
                       image: profileProvider.userImage,
                       fit: BoxFit.cover,
@@ -161,9 +288,18 @@ class _TransactionPageState extends State<TransactionPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const StyledLabel(text: "Customer Name"),
+            StyledLabel(
+                text: isCleaningWork
+                    ? "Farmer / Customer Name"
+                    : "Customer / Supplier Name"),
             const SizedBox(height: 6),
-            StyledTextField(controller: customerNameController, hint: "Enter Customer Name", inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z\s]'))]),
+            CustomerNameAutocomplete(
+              controller: customerNameController,
+              suggestions: customerSuggestions,
+              hint: isCleaningWork
+                  ? "Enter farmer or customer name"
+                  : "Enter customer or supplier name",
+            ),
             const SizedBox(height: 18),
             const StyledLabel(text: "Grain Type"),
             const SizedBox(height: 6),
@@ -176,13 +312,7 @@ class _TransactionPageState extends State<TransactionPage> {
                   selectedGrain = value!;
                 });
               },
-              decoration: CustomDropdownDecoration(
-                closedFillColor: kFieldBackground,
-                closedBorder: Border.all(color: kPrimaryColor),
-                expandedBorder: Border.all(color: kPrimaryColor),
-                closedBorderRadius: BorderRadius.circular(8),
-                expandedBorderRadius: BorderRadius.circular(8),
-              ),
+              decoration: _dropdownDecoration(context),
             ),
             const SizedBox(height: 18),
             Row(
@@ -191,9 +321,16 @@ class _TransactionPageState extends State<TransactionPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const StyledLabel(text: "Quantity"),
+                      StyledLabel(
+                          text: isCleaningWork ? "Raw Quantity" : "Quantity"),
                       const SizedBox(height: 6),
-                      StyledNumberField(controller: quantityController, hint: "0", onChanged: (_) => calculateTotal(), inputFormatters: [FilteringTextInputFormatter.digitsOnly]),
+                      StyledNumberField(
+                          controller: quantityController,
+                          hint: "0",
+                          onChanged: (_) => calculateTotal(),
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly
+                          ]),
                     ],
                   ),
                 ),
@@ -207,19 +344,15 @@ class _TransactionPageState extends State<TransactionPage> {
                       CustomDropdown<String>(
                         hintText: "Select Payment",
                         items: payments,
-                        initialItem: selectedPayment == "Select" ? null : selectedPayment,
+                        initialItem: selectedPayment == "Select"
+                            ? null
+                            : selectedPayment,
                         onChanged: (value) {
                           setState(() {
                             selectedPayment = value!;
                           });
                         },
-                        decoration: CustomDropdownDecoration(
-                          closedFillColor: kFieldBackground,
-                          closedBorder: Border.all(color: kPrimaryColor),
-                          expandedBorder: Border.all(color: kPrimaryColor),
-                          closedBorderRadius: BorderRadius.circular(8),
-                          expandedBorderRadius: BorderRadius.circular(8),
-                        ),
+                        decoration: _dropdownDecoration(context),
                       ),
                     ],
                   ),
@@ -227,15 +360,45 @@ class _TransactionPageState extends State<TransactionPage> {
               ],
             ),
             const SizedBox(height: 18),
-            const StyledLabel(text: "Charges (per Quintal)"),
+            StyledLabel(
+                text: isCleaningWork
+                    ? "Cleaning Charges (per Quintal)"
+                    : "Rate / Charges (per Quintal)"),
             const SizedBox(height: 6),
-            StyledNumberField(controller: chargesController, hint: "0", onChanged: (_) => calculateTotal(), inputFormatters: [FilteringTextInputFormatter.digitsOnly]),
+            StyledNumberField(
+                controller: chargesController,
+                hint: "0",
+                onChanged: (_) => calculateTotal(),
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly]),
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerRight,
               child: GestureDetector(
                 onTap: () => showMoreOptionsModal(context),
-                child: Image.asset('lib/assets/dots.png', width: 32),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFBF7),
+                    border: Border.all(color: kPrimary),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Image.asset('lib/assets/dots.png', width: 22),
+                      const SizedBox(width: 6),
+                      Text(
+                        isCleaningWork ? 'Service extras' : 'Extra charges',
+                        style: const TextStyle(
+                          color: kPrimary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: 16),
@@ -243,7 +406,10 @@ class _TransactionPageState extends State<TransactionPage> {
             const SizedBox(height: 8),
             StyledTotalRow(amount: totalAmount),
             const SizedBox(height: 24),
-            StyledActionButton(label: "Save", iconAsset: 'lib/assets/save.png', onPressed: _saveTransaction),
+            StyledActionButton(
+                label: "Save",
+                iconAsset: 'lib/assets/save.png',
+                onPressed: _saveTransaction),
             const SizedBox(height: 20),
           ],
         ),
@@ -258,7 +424,12 @@ class OptionRow extends StatelessWidget {
   final TextEditingController rightCtrl;
   final String leftHint;
 
-  const OptionRow({super.key, required this.label, required this.leftCtrl, required this.rightCtrl, required this.leftHint});
+  const OptionRow(
+      {super.key,
+      required this.label,
+      required this.leftCtrl,
+      required this.rightCtrl,
+      required this.leftHint});
 
   @override
   Widget build(BuildContext context) {
@@ -269,13 +440,137 @@ class OptionRow extends StatelessWidget {
         const SizedBox(height: 6),
         Row(
           children: [
-            Expanded(child: StyledNumberField(controller: leftCtrl, hint: leftHint, inputFormatters: [FilteringTextInputFormatter.digitsOnly])),
+            Expanded(
+                child: StyledNumberField(
+                    controller: leftCtrl,
+                    hint: leftHint,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly])),
             const SizedBox(width: 8),
-            Expanded(child: StyledNumberField(controller: rightCtrl, hint: "Amount", inputFormatters: [FilteringTextInputFormatter.digitsOnly])),
+            Expanded(
+                child: StyledNumberField(
+                    controller: rightCtrl,
+                    hint: "Amount",
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly])),
           ],
         ),
         const SizedBox(height: 10),
       ],
+    );
+  }
+}
+
+class CustomerNameAutocomplete extends StatefulWidget {
+  final TextEditingController controller;
+  final List<String> suggestions;
+  final String hint;
+
+  const CustomerNameAutocomplete({
+    super.key,
+    required this.controller,
+    required this.suggestions,
+    required this.hint,
+  });
+
+  @override
+  State<CustomerNameAutocomplete> createState() =>
+      _CustomerNameAutocompleteState();
+}
+
+class _CustomerNameAutocompleteState extends State<CustomerNameAutocomplete> {
+  late final TextEditingController _fieldController;
+  late final FocusNode _focusNode;
+
+  @override
+  void initState() {
+    super.initState();
+    _fieldController = TextEditingController(text: widget.controller.text);
+    _focusNode = FocusNode();
+    _fieldController.addListener(() {
+      if (widget.controller.text != _fieldController.text) {
+        widget.controller.text = _fieldController.text;
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _fieldController.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RawAutocomplete<String>(
+      textEditingController: _fieldController,
+      focusNode: _focusNode,
+      optionsBuilder: (textEditingValue) {
+        final query = textEditingValue.text.trim().toLowerCase();
+        if (query.isEmpty) {
+          return const Iterable<String>.empty();
+        }
+        return widget.suggestions.where(
+          (name) => name.toLowerCase().contains(query),
+        );
+      },
+      onSelected: (value) {
+        _fieldController.text = value;
+        widget.controller.text = value;
+      },
+      fieldViewBuilder: (context, textController, focusNode, onSubmitted) {
+        return SizedBox(
+          height: 43,
+          child: TextField(
+            controller: textController,
+            focusNode: focusNode,
+            style: GoogleFonts.inter(
+              color: Theme.of(context).colorScheme.onSurface,
+              fontSize: 15,
+            ),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z\s]')),
+            ],
+            decoration: styledInputDecoration(context, widget.hint).copyWith(
+              suffixIcon: const Icon(
+                Icons.person_search_outlined,
+                color: kPrimary,
+                size: 20,
+              ),
+            ),
+          ),
+        );
+      },
+      optionsViewBuilder: (context, onSelected, options) {
+        return Align(
+          alignment: Alignment.topLeft,
+          child: Material(
+            color: Theme.of(context).cardColor,
+            elevation: 4,
+            borderRadius: BorderRadius.circular(8),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220, maxWidth: 320),
+              child: ListView.builder(
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                itemCount: options.length,
+                itemBuilder: (context, index) {
+                  final option = options.elementAt(index);
+                  return ListTile(
+                    dense: true,
+                    leading: const Icon(
+                      Icons.history,
+                      color: kPrimary,
+                      size: 18,
+                    ),
+                    title: Text(option),
+                    onTap: () => onSelected(option),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

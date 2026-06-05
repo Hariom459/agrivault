@@ -1,23 +1,31 @@
-\import 'package:agrivault/models/transaction_model.dart';
+import 'package:agrivault/models/party_model.dart';
+import 'package:agrivault/models/transaction_model.dart';
+import 'package:agrivault/pages/analytics_page.dart';
 import 'package:agrivault/pages/first_page.dart';
+import 'package:agrivault/pages/forget_password_page.dart';
+import 'package:agrivault/pages/history_page.dart';
 import 'package:agrivault/pages/home_page.dart';
 import 'package:agrivault/pages/info_page.dart';
 import 'package:agrivault/pages/login_page.dart';
+import 'package:agrivault/pages/party_directory_page.dart';
 import 'package:agrivault/pages/register_page.dart';
-import 'package:agrivault/pages/tran_page.dart';
-import 'package:agrivault/services/auth_service.dart';
-import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:agrivault/pages/history_page.dart';
-import 'package:agrivault/pages/transaction_details_page.dart';
-import 'package:agrivault/pages/forget_password_page.dart';
-import 'package:agrivault/services/database_helper.dart';
+import 'package:agrivault/pages/settings_info_page.dart';
 import 'package:agrivault/pages/splash_screen.dart';
-import 'package:agrivault/providers/profile_provider.dart'; // Add this import
-import 'package:provider/provider.dart'; // Add this import
+import 'package:agrivault/pages/tran_page.dart';
+import 'package:agrivault/pages/transaction_details_page.dart';
+import 'package:agrivault/providers/profile_provider.dart';
+import 'package:agrivault/providers/theme_provider.dart';
+import 'package:agrivault/services/auth_service.dart';
+import 'package:agrivault/services/database_helper.dart';
+import 'package:agrivault/theme/app_theme.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
   runApp(const MyApp());
 }
 
@@ -26,44 +34,74 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // This makes the ProfileProvider available to all descendant widgets.
-    return ChangeNotifierProvider(
-      // ✨ FIX: Corrected the create method to properly instantiate the provider.
-      create: (context) => ProfileProvider(),
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        home: const SplashScreen(),
-        routes: {
-          '/login': (context) => const LoginPage(),
-          '/register': (context) => const RegisterPage(),
-          '/forget_password': (context) => const ForgetPasswordPage(),
-          '/home': (context) => const HomePage(),
-          '/history': (context) => const HistoryPage(),
-          '/transaction': (context) => TransactionPage(onSave: (transaction) async {
-            await DatabaseHelper().createTransaction(transaction);
-          }),
-        },
-        onGenerateRoute: (settings) {
-          if (settings.name == '/info') {
-            final fromPage = settings.arguments as String? ?? 'home';
-            return MaterialPageRoute(
-              builder: (context) => InfoPage(fromPage: fromPage),
-            );
-          }
-          if (settings.name == '/transaction_details') {
-            final transaction = settings.arguments as Transaction;
-            return MaterialPageRoute(
-              builder: (context) => TransactionDetailsPage(transaction: transaction),
-            );
-          }
-          return null;
-        },
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (context) => ProfileProvider()),
+        ChangeNotifierProvider(create: (context) => ThemeProvider()),
+      ],
+      child: Consumer<ThemeProvider>(
+        builder: (context, themeProvider, child) => MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
+          themeMode: themeProvider.themeMode,
+          initialRoute: '/splash',
+          routes: {
+            '/splash': (context) => const SplashScreen(),
+            '/': (context) => const AuthWrapper(),
+            '/login': (context) => const LoginPage(),
+            '/register': (context) => const RegisterPage(),
+            '/forget_password': (context) => const ForgetPasswordPage(),
+            '/home': (context) => const HomePage(),
+            '/history': (context) => const HistoryPage(),
+            '/analytics': (context) => const AnalyticsPage(),
+            '/parties': (context) => const PartyDirectoryPage(),
+            '/about': (context) =>
+                const SettingsInfoPage(kind: SettingsInfoKind.about),
+            '/terms': (context) =>
+                const SettingsInfoPage(kind: SettingsInfoKind.terms),
+            '/tech': (context) =>
+                const SettingsInfoPage(kind: SettingsInfoKind.tech),
+            '/transaction': (context) {
+              final mode = ModalRoute.of(context)?.settings.arguments
+                      as TransactionMode? ??
+                  TransactionMode.general;
+              return TransactionPage(
+                mode: mode,
+                onSave: (transaction) async {
+                  await DatabaseHelper().createTransaction(transaction);
+                },
+              );
+            },
+          },
+          onGenerateRoute: (settings) {
+            if (settings.name == '/info') {
+              final fromPage = settings.arguments as String? ?? 'home';
+              return MaterialPageRoute(
+                builder: (context) => InfoPage(fromPage: fromPage),
+              );
+            }
+            if (settings.name == '/transaction_details') {
+              final transaction = settings.arguments as Transaction;
+              return MaterialPageRoute(
+                builder: (context) =>
+                    TransactionDetailsPage(transaction: transaction),
+              );
+            }
+            if (settings.name == '/party_ledger') {
+              final party = settings.arguments as Party;
+              return MaterialPageRoute(
+                builder: (context) => PartyLedgerPage(party: party),
+              );
+            }
+            return null;
+          },
+        ),
       ),
     );
   }
 }
 
-// The AuthWrapper remains the same.
 class AuthWrapper extends StatelessWidget {
   const AuthWrapper({super.key});
 

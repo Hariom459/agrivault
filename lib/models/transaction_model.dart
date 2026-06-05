@@ -1,4 +1,48 @@
+enum TransactionMode {
+  general,
+  grainTrade,
+  cleaningPackaging,
+}
+
+extension TransactionModeLabel on TransactionMode {
+  String get label {
+    switch (this) {
+      case TransactionMode.grainTrade:
+        return 'Grain Purchase/Sale';
+      case TransactionMode.cleaningPackaging:
+        return 'Cleaning & Packaging';
+      case TransactionMode.general:
+        return 'General Entry';
+    }
+  }
+
+  String get storageValue {
+    switch (this) {
+      case TransactionMode.grainTrade:
+        return 'grain_trade';
+      case TransactionMode.cleaningPackaging:
+        return 'cleaning_packaging';
+      case TransactionMode.general:
+        return 'general';
+    }
+  }
+}
+
+TransactionMode transactionModeFromStorage(String? value) {
+  switch (value) {
+    case 'grain_trade':
+      return TransactionMode.grainTrade;
+    case 'cleaning_packaging':
+      return TransactionMode.cleaningPackaging;
+    default:
+      return TransactionMode.general;
+  }
+}
+
 class Transaction {
+  final int? id;
+  final int? partyId;
+  final TransactionMode mode;
   final String customerName;
   final String grainType;
   final int quantity;
@@ -19,6 +63,9 @@ class Transaction {
   final int? chargesPerQuintal;
 
   Transaction({
+    this.id,
+    this.partyId,
+    this.mode = TransactionMode.general,
     required this.customerName,
     required this.grainType,
     required this.quantity,

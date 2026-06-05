@@ -1,0 +1,91 @@
+enum PartyType {
+  customer,
+  farmer,
+  supplier,
+  dalal,
+}
+
+extension PartyTypeLabel on PartyType {
+  String get label {
+    switch (this) {
+      case PartyType.customer:
+        return 'Customer';
+      case PartyType.farmer:
+        return 'Farmer';
+      case PartyType.supplier:
+        return 'Supplier';
+      case PartyType.dalal:
+        return 'Dalal';
+    }
+  }
+
+  String get storageValue {
+    switch (this) {
+      case PartyType.customer:
+        return 'customer';
+      case PartyType.farmer:
+        return 'farmer';
+      case PartyType.supplier:
+        return 'supplier';
+      case PartyType.dalal:
+        return 'dalal';
+    }
+  }
+}
+
+PartyType partyTypeFromStorage(String? value) {
+  switch (value) {
+    case 'farmer':
+      return PartyType.farmer;
+    case 'supplier':
+      return PartyType.supplier;
+    case 'dalal':
+      return PartyType.dalal;
+    default:
+      return PartyType.customer;
+  }
+}
+
+class Party {
+  final int? id;
+  final String name;
+  final String normalizedName;
+  final PartyType type;
+  final String? phone;
+  final String? address;
+  final String? notes;
+  final DateTime createdAt;
+  final DateTime lastSeenAt;
+  final int transactionCount;
+  final double totalAmount;
+
+  Party({
+    this.id,
+    required this.name,
+    required this.normalizedName,
+    required this.type,
+    this.phone,
+    this.address,
+    this.notes,
+    required this.createdAt,
+    required this.lastSeenAt,
+    this.transactionCount = 0,
+    this.totalAmount = 0,
+  });
+
+  factory Party.fromMap(Map<String, dynamic> map) {
+    return Party(
+      id: map['id'] as int?,
+      name: map['name'] as String,
+      normalizedName: map['normalizedName'] as String,
+      type: partyTypeFromStorage(map['partyType'] as String?),
+      phone: map['phone'] as String?,
+      address: map['address'] as String?,
+      notes: map['notes'] as String?,
+      createdAt: DateTime.parse(map['createdAt'] as String),
+      lastSeenAt: DateTime.parse(map['lastSeenAt'] as String),
+      transactionCount: (map['transactionCount'] as int?) ?? 0,
+      totalAmount: ((map['totalAmount'] as num?) ?? 0).toDouble(),
+    );
+  }
+}

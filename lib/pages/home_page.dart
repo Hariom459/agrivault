@@ -864,7 +864,7 @@ class RecentHistoryCard extends StatelessWidget {
             ),
             const SizedBox(width: 12),
 
-            // Info
+            // Info — takes all available space, never overflows
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -899,12 +899,15 @@ class RecentHistoryCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Text(
-                        DateFormat('dd MMM yyyy').format(transaction.date),
-                        style: GoogleFonts.inter(
-                            color: theme.colorScheme.onSurface
-                                .withValues(alpha: 0.45),
-                            fontSize: 11),
+                      Flexible(
+                        child: Text(
+                          DateFormat('dd MMM yyyy').format(transaction.date),
+                          style: GoogleFonts.inter(
+                              color: theme.colorScheme.onSurface
+                                  .withValues(alpha: 0.45),
+                              fontSize: 11),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ],
                   ),
@@ -912,23 +915,34 @@ class RecentHistoryCard extends StatelessWidget {
               ),
             ),
 
-            // Amount
-            Text(
-              '₹${transaction.totalAmount.toStringAsFixed(0)}',
-              style: GoogleFonts.inter(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                  color: kPrimary),
-            ),
+            const SizedBox(width: 8),
 
-            // Delete
-            IconButton(
-              icon: Icon(Icons.delete_outline,
-                  color: kDangerRed.withValues(alpha: 0.65), size: 19),
-              onPressed: () => _confirmDelete(context),
-              tooltip: 'Delete',
-              padding: const EdgeInsets.only(left: 8),
-              constraints: const BoxConstraints(),
+            // Amount + delete — fixed-width trailing column
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '₹${transaction.totalAmount.toStringAsFixed(0)}',
+                  style: GoogleFonts.inter(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: kPrimary),
+                ),
+                const SizedBox(height: 2),
+                GestureDetector(
+                  onTap: () => _confirmDelete(context),
+                  behavior: HitTestBehavior.opaque,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(
+                      Icons.delete_outline,
+                      color: kDangerRed.withValues(alpha: 0.65),
+                      size: 19,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

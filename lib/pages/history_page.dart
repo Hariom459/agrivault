@@ -146,31 +146,48 @@ class _HistoryPageState extends State<HistoryPage> {
               Row(
                 children: [
                   Expanded(
-                    child: Container(
-                      height: 52,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: theme.cardColor,
                         borderRadius: BorderRadius.circular(13),
-                        border: Border.all(
-                            color: kPrimary.withValues(alpha: 0.20)),
                         boxShadow: theme.brightness == Brightness.dark
                             ? []
                             : [kShadowSm],
                       ),
                       child: TextField(
                         controller: _searchController,
-                        decoration: InputDecoration(
-                          hintText: 'Search customer records...',
-                          border: InputBorder.none,
-                          prefixIcon: const Icon(Icons.search,
-                              color: kPrimary, size: 22),
-                          contentPadding:
-                              const EdgeInsets.symmetric(vertical: 15),
-                        ),
                         style: GoogleFonts.inter(
                             color: theme.colorScheme.onSurface,
                             fontSize: 14.5),
+                        decoration: InputDecoration(
+                          hintText: 'Search customer records...',
+                          hintStyle: GoogleFonts.inter(
+                            color: theme.colorScheme.onSurface
+                                .withValues(alpha: 0.38),
+                            fontSize: 14,
+                          ),
+                          filled: true,
+                          fillColor: theme.cardColor,
+                          isDense: true,
+                          contentPadding:
+                              const EdgeInsets.symmetric(vertical: 15),
+                          prefixIcon: const Icon(Icons.search,
+                              color: kPrimary, size: 22),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(13),
+                            borderSide: BorderSide(
+                                color: kPrimary.withValues(alpha: 0.20)),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(13),
+                            borderSide: const BorderSide(
+                                color: kPrimary, width: 1.5),
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(13),
+                            borderSide: BorderSide(
+                                color: kPrimary.withValues(alpha: 0.20)),
+                          ),
+                        ),
                       ),
                     ),
                   ),

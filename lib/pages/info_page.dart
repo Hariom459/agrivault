@@ -105,26 +105,32 @@ class _InfoPageState extends State<InfoPage> {
   // ── Image Picking ─────────────────────────────────
 
   Future<void> _pickImageWithPermission(ImageSource source) async {
-    final permission =
-        source == ImageSource.camera ? Permission.camera : Permission.photos;
+    if (source == ImageSource.gallery) {
+      // On Android 13+ the system image picker manages its own permissions.
+      // Attempt to open the picker directly; if it returns null the user
+      // denied access inside the picker — no crash, just no image.
+      await _pickImage(source);
+      return;
+    }
 
-    final status = await permission.request();
+    // Camera always requires an explicit permission grant.
+    final status = await Permission.camera.request();
 
     if (status.isGranted) {
-      _pickImage(source);
+      await _pickImage(source);
     } else if (status.isPermanentlyDenied) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
               content: Text(
-                  'Permission is required. Please enable it in app settings.')),
+                  'Camera permission is required. Please enable it in app settings.')),
         );
         openAppSettings();
       }
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Permission was denied.')),
+          const SnackBar(content: Text('Camera permission was denied.')),
         );
       }
     }
@@ -423,38 +429,50 @@ class _InfoPageState extends State<InfoPage> {
       {bool readOnly = false}) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    return Container(
-      height: 50,
-      decoration: BoxDecoration(
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.10)
+        : kPrimary.withValues(alpha: 0.22);
+    final borderRadius = BorderRadius.circular(12);
+    return TextField(
+      controller: controller,
+      readOnly: readOnly,
+      style: GoogleFonts.inter(
+        fontSize: 15,
         color: readOnly
+            ? theme.colorScheme.onSurface.withValues(alpha: 0.5)
+            : theme.colorScheme.onSurface,
+      ),
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: GoogleFonts.inter(
+          color: theme.colorScheme.onSurface.withValues(alpha: 0.35),
+          fontSize: 14.5,
+        ),
+        filled: true,
+        fillColor: readOnly
             ? theme.colorScheme.onSurface.withValues(alpha: 0.06)
             : theme.cardColor,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.10)
-              : kPrimary.withValues(alpha: 0.22),
-          width: 1,
+        isDense: true,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: borderRadius,
+          borderSide: BorderSide(color: borderColor, width: 1),
         ),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      alignment: Alignment.centerLeft,
-      child: TextField(
-        controller: controller,
-        readOnly: readOnly,
-        style: GoogleFonts.inter(
-          fontSize: 15,
-          color: readOnly
-              ? theme.colorScheme.onSurface.withValues(alpha: 0.5)
-              : theme.colorScheme.onSurface,
-        ),
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: GoogleFonts.inter(
-            color: theme.colorScheme.onSurface.withValues(alpha: 0.35),
-            fontSize: 14.5,
+        focusedBorder: OutlineInputBorder(
+          borderRadius: borderRadius,
+          borderSide: BorderSide(
+            color: kPrimary.withValues(alpha: 0.55),
+            width: 1.5,
           ),
-          border: InputBorder.none,
+        ),
+        disabledBorder: OutlineInputBorder(
+          borderRadius: borderRadius,
+          borderSide: BorderSide(color: borderColor, width: 1),
+        ),
+        border: OutlineInputBorder(
+          borderRadius: borderRadius,
+          borderSide: BorderSide(color: borderColor, width: 1),
         ),
       ),
     );

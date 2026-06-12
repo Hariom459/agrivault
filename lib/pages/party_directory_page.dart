@@ -435,6 +435,12 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
     }
   }
 
+  // ── Computed stats ──────────────────────────────────────
+  double get _totalOutstanding => _transactions.fold<double>(
+        0,
+        (sum, t) => sum + (t.outstandingAmount ?? 0),
+      );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -455,42 +461,98 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
-            // ── 3-stat card ──────────────────────────────
+            // ── Stats card ───────────────────────────────────────────
             AgriCard(
               radius: 14,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-              child: Row(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+              child: Column(
                 children: [
-                  Expanded(
-                    child: _LedgerStat(
-                      label: 'Entries',
-                      value: _transactions.length.toString(),
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _LedgerStat(
+                          label: 'Entries',
+                          value: _isLoading
+                              ? '—'
+                              : _transactions.length.toString(),
+                        ),
+                      ),
+                      Container(
+                          width: 1,
+                          height: 36,
+                          color: kPrimary.withValues(alpha: 0.14)),
+                      Expanded(
+                        child: _LedgerStat(
+                          label: 'Total',
+                          value: _isLoading
+                              ? '—'
+                              : '₹${total.toStringAsFixed(0)}',
+                        ),
+                      ),
+                      Container(
+                          width: 1,
+                          height: 36,
+                          color: kPrimary.withValues(alpha: 0.14)),
+                      Expanded(
+                        child: _LedgerStat(
+                          label: 'Avg',
+                          value: _isLoading
+                              ? '—'
+                              : '₹${avg.toStringAsFixed(0)}',
+                        ),
+                      ),
+                    ],
                   ),
-                  Container(
-                      width: 1, height: 36,
-                      color: kPrimary.withValues(alpha: 0.14)),
-                  Expanded(
-                    child: _LedgerStat(
-                      label: 'Total',
-                      value: '₹${total.toStringAsFixed(0)}',
+                  // Outstanding balance warning — shown only when > 0
+                  if (!_isLoading && _totalOutstanding > 0) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: kDangerRed.withValues(alpha: 0.06),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                            color: kDangerRed.withValues(alpha: 0.20)),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.warning_amber_rounded,
+                                  color: kDangerRed, size: 15),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Outstanding Balance',
+                                style: GoogleFonts.inter(
+                                  color: kDangerRed,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Text(
+                            '₹${_totalOutstanding.toStringAsFixed(0)}',
+                            style: GoogleFonts.inter(
+                              color: kDangerRed,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  Container(
-                      width: 1, height: 36,
-                      color: kPrimary.withValues(alpha: 0.14)),
-                  Expanded(
-                    child: _LedgerStat(
-                      label: 'Avg',
-                      value: '₹${avg.toStringAsFixed(0)}',
-                    ),
-                  ),
+                  ],
                 ],
               ),
             ),
             const SizedBox(height: 16),
 
-            // ── Transaction list ──────────────────────────
+            // ── Transaction list ──────────────────────────────────────
             Expanded(
               child: _isLoading
                   ? const ShimmerList(count: 4, cardHeight: 80)
@@ -514,67 +576,92 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                                 t.mode == TransactionMode.grainTrade
                                     ? kPrimary
                                     : kSuccessGreen;
-                            return Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: theme.cardColor,
-                                borderRadius: BorderRadius.circular(11),
-                                border: Border(
-                                  left: BorderSide(
-                                      color: modeColor, width: 3.5),
-                                ),
-                                boxShadow: isDark ? [] : [kShadowSm],
+                            final outstanding =
+                                t.outstandingAmount != null &&
+                                        t.outstandingAmount! > 0
+                                    ? t.outstandingAmount!
+                                    : null;
+                            return GestureDetector(
+                              onTap: () => Navigator.pushNamed(
+                                context,
+                                '/transaction_details',
+                                arguments: t,
                               ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
+                              child: Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: theme.cardColor,
+                                  borderRadius: BorderRadius.circular(11),
+                                  border: Border(
+                                    left: BorderSide(
+                                        color: modeColor, width: 3.5),
+                                  ),
+                                  boxShadow: isDark ? [] : [kShadowSm],
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            t.mode.label,
+                                            style: GoogleFonts.inter(
+                                              color: modeColor,
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            t.grainType,
+                                            style: GoogleFonts.inter(
+                                              color: theme.colorScheme.onSurface,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                          Text(
+                                            DateFormat('dd MMM yyyy')
+                                                .format(t.date),
+                                            style: GoogleFonts.inter(
+                                              color: theme.colorScheme.onSurface
+                                                  .withValues(alpha: 0.45),
+                                              fontSize: 11.5,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Column(
                                       crossAxisAlignment:
-                                          CrossAxisAlignment.start,
+                                          CrossAxisAlignment.end,
                                       children: [
                                         Text(
-                                          t.mode.label,
+                                          '₹${t.totalAmount.toStringAsFixed(0)}',
                                           style: GoogleFonts.inter(
-                                            color: modeColor,
                                             fontWeight: FontWeight.w700,
-                                            fontSize: 13,
+                                            fontSize: 15,
+                                            color: theme.colorScheme.onSurface,
                                           ),
                                         ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          t.grainType,
-                                          style: GoogleFonts.inter(
-                                            color:
-                                                theme.colorScheme.onSurface,
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w500,
+                                        if (outstanding != null)
+                                          Text(
+                                            '₹${outstanding.toStringAsFixed(0)} due',
+                                            style: GoogleFonts.inter(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: kDangerRed,
+                                            ),
                                           ),
-                                        ),
-                                        Text(
-                                          DateFormat('dd MMM yyyy')
-                                              .format(t.date),
-                                          style: GoogleFonts.inter(
-                                            color: theme
-                                                .colorScheme.onSurface
-                                                .withValues(alpha: 0.45),
-                                            fontSize: 11.5,
-                                          ),
-                                        ),
                                       ],
                                     ),
-                                  ),
-                                  Text(
-                                    '₹${t.totalAmount.toStringAsFixed(0)}',
-                                    style: GoogleFonts.inter(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 15,
-                                      color: theme.colorScheme.onSurface,
-                                    ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             );
-                          },
+                           },
                         ),
             ),
           ],

@@ -2,6 +2,9 @@ import 'dart:io';
 import 'dart:ui' as ui;
 import 'dart:typed_data';
 import 'package:agrivault/models/transaction_model.dart';
+import 'package:agrivault/models/payment_event_model.dart';
+import 'package:agrivault/services/database_helper.dart';
+import 'package:agrivault/widgets/payment_update_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
@@ -23,6 +26,8 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
     with SingleTickerProviderStateMixin {
   final GlobalKey _globalKey = GlobalKey();
   bool _entranceComplete = false;
+  bool _auditExpanded = false;
+  late Transaction _transaction; // mutable for payment updates
 
   late AnimationController _fabController;
   late Animation<double> _fabScale;
@@ -30,6 +35,7 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
   @override
   void initState() {
     super.initState();
+    _transaction = widget.transaction;
     _fabController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 400),
@@ -83,9 +89,11 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final hasExtraCharges = (widget.transaction.labourQty ?? 0) > 0 ||
-        (widget.transaction.ppBags ?? 0) > 0 ||
-        (widget.transaction.medBalls ?? 0) > 0;
+    final hasExtraCharges = (_transaction.labourQty ?? 0) > 0 ||
+        (_transaction.ppBags ?? 0) > 0 ||
+        (_transaction.medBalls ?? 0) > 0;
+    final isPendingOrPartial = _transaction.paymentStatus == PaymentStatus.pending ||
+        _transaction.paymentStatus == PaymentStatus.partiallyPaid;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -105,17 +113,57 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
         ),
         centerTitle: true,
       ),
-      floatingActionButton: ScaleTransition(
-        scale: _fabScale,
-        child: FloatingActionButton(
-          onPressed: _shareTransactionDetails,
-          backgroundColor: kPrimary,
-          tooltip: 'Share Transaction',
-          child: const Icon(Icons.share, color: Colors.white),
-        ),
+      floatingActionButton: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          // Mark as Paid FAB — only visible for pending/partial transactions
+          if (isPendingOrPartial)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: ScaleTransition(
+                scale: _fabScale,
+                child: FloatingActionButton.extended(
+                  heroTag: 'payFab',
+                  onPressed: () {
+                    PaymentUpdateDialog.show(
+                      context: context,
+                      transaction: _transaction,
+                      onSaved: () async {
+                        // Reload transaction from DB after payment update
+                        if (!mounted || _transaction.id == null) return;
+                        final updated = await DatabaseHelper().getTransactionById(_transaction.id!);
+                        if (mounted && updated != null) {
+                          setState(() {
+                            _transaction = updated;
+                          });
+                        }
+                      },
+                    );
+                  },
+                  backgroundColor: kSuccessGreen,
+                  icon: const Icon(Icons.check_circle_outline, color: Colors.white),
+                  label: Text(
+                    'Mark as Paid',
+                    style: GoogleFonts.inter(
+                        color: Colors.white, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+            ),
+          ScaleTransition(
+            scale: _fabScale,
+            child: FloatingActionButton(
+              heroTag: 'shareFab',
+              onPressed: _shareTransactionDetails,
+              backgroundColor: kPrimary,
+              tooltip: 'Share Transaction',
+              child: const Icon(Icons.share, color: Colors.white),
+            ),
+          ),
+        ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 100),
         child: AnimatedOpacity(
           opacity: _entranceComplete ? 1.0 : 0.0,
           duration: const Duration(milliseconds: 400),
@@ -136,21 +184,23 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildHeader(widget.transaction),
+                    _buildHeader(_transaction),
                     const Divider(height: 30, thickness: 1),
                     _buildDetailRow(
-                        'Entry Type:', widget.transaction.mode.label),
+                        'Entry Type:', _transaction.mode.label),
                     _buildDetailRow('Customer Name:',
-                        widget.transaction.customerName),
+                        _transaction.customerName),
                     _buildDetailRow(
-                        'Grain Type:', widget.transaction.grainType),
+                        'Grain Type:', _transaction.grainType),
                     _buildDetailRow('Quantity (Quintals):',
-                        widget.transaction.quantity.toString()),
-                    if (widget.transaction.chargesPerQuintal != null)
+                        _transaction.quantity == _transaction.quantity.toInt()
+                            ? _transaction.quantity.toInt().toString()
+                            : _transaction.quantity.toString()),
+                    if (_transaction.chargesPerQuintal != null)
                       _buildDetailRow('Charges (per Quintal):',
-                          '₹${widget.transaction.chargesPerQuintal}'),
+                          '₹${_transaction.chargesPerQuintal == _transaction.chargesPerQuintal!.toInt() ? _transaction.chargesPerQuintal!.toInt() : _transaction.chargesPerQuintal}'),
                     _buildDetailRow('Payment Method:',
-                        widget.transaction.paymentMethod),
+                        _transaction.paymentMethod),
                     if (hasExtraCharges) ...[
                       const Divider(height: 30, thickness: 1),
                       Text(
@@ -161,23 +211,23 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                             decoration: TextDecoration.underline),
                       ),
                       const SizedBox(height: 10),
-                      if ((widget.transaction.labourQty ?? 0) > 0)
+                      if ((_transaction.labourQty ?? 0) > 0)
                         _buildExtraChargeRow(
                           'Labour:',
-                          widget.transaction.labourQty ?? 0,
-                          widget.transaction.labourAmt ?? 0,
+                          _transaction.labourQty ?? 0,
+                          _transaction.labourAmt ?? 0,
                         ),
-                      if ((widget.transaction.ppBags ?? 0) > 0)
+                      if ((_transaction.ppBags ?? 0) > 0)
                         _buildExtraChargeRow(
                           'PP Bags:',
-                          widget.transaction.ppBags ?? 0,
-                          widget.transaction.ppAmt ?? 0,
+                          _transaction.ppBags ?? 0,
+                          _transaction.ppAmt ?? 0,
                         ),
-                      if ((widget.transaction.medBalls ?? 0) > 0)
+                      if ((_transaction.medBalls ?? 0) > 0)
                         _buildExtraChargeRow(
                           'Medicine Balls:',
-                          widget.transaction.medBalls ?? 0,
-                          widget.transaction.medAmt ?? 0,
+                          _transaction.medBalls ?? 0,
+                          _transaction.medAmt ?? 0,
                         ),
                     ],
                     const Divider(height: 30, thickness: 1),
@@ -191,7 +241,7 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                               fontWeight: FontWeight.bold),
                         ),
                         Text(
-                          '₹${widget.transaction.totalAmount.toStringAsFixed(2)}',
+                          '₹${_transaction.totalAmount.toStringAsFixed(2)}',
                           style: GoogleFonts.inter(
                               fontSize: 20,
                               fontWeight: FontWeight.bold,
@@ -199,6 +249,66 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                         ),
                       ],
                     ),
+                    // ── Transaction Notes section ───────────────────
+                    if (_transaction.transactionNote != null &&
+                        _transaction.transactionNote!.isNotEmpty) ...[
+                      const Divider(height: 30, thickness: 1),
+                      _buildSectionTitle('Transaction Notes'),
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
+                        ),
+                        child: Text(
+                          _transaction.transactionNote!,
+                          style: GoogleFonts.inter(
+                            fontSize: 14,
+                            color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
+                            height: 1.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                    // ── Payment History section ───────────────────
+                    if (_transaction.id != null)
+                      _buildPaymentHistorySection(),
+                    // ── Audit Trail section (collapsible) ─────────────────
+                    if (_transaction.createdAt != null ||
+                        _transaction.updatedAt != null ||
+                        _transaction.paymentReceivedAt != null) ...[
+                      const Divider(height: 30, thickness: 1),
+                      GestureDetector(
+                        onTap: () => setState(
+                            () => _auditExpanded = !_auditExpanded),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            _buildSectionTitle('Audit Trail'),
+                            Icon(
+                              _auditExpanded
+                                  ? Icons.keyboard_arrow_up_rounded
+                                  : Icons.keyboard_arrow_down_rounded,
+                              color: theme.colorScheme.onSurface
+                                  .withValues(alpha: 0.40),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_auditExpanded) ...[
+                        const SizedBox(height: 8),
+                        _buildAuditRow(
+                            'Created', _transaction.createdAt),
+                        _buildAuditRow(
+                            'Last Updated', _transaction.updatedAt),
+                        _buildAuditRow(
+                            'Payment Recorded', _transaction.paymentReceivedAt),
+                      ],
+                    ],
                   ],
                 ),
               ),
@@ -270,7 +380,7 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
     );
   }
 
-  Widget _buildDetailRow(String label, String value) {
+  Widget _buildDetailRow(String label, String value, {Color? valueColor}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8.0),
       child: Row(
@@ -292,14 +402,18 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                 style: GoogleFonts.inter(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
-                    color: Theme.of(context).colorScheme.onSurface)),
+                    color: valueColor ?? Theme.of(context).colorScheme.onSurface)),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildExtraChargeRow(String label, int qty, int amt) {
+  Widget _buildExtraChargeRow(String label, num qty, num amt) {
+    String formatNum(num n) => n == n.toInt() ? n.toInt().toString() : n.toString();
+    final qtyStr = formatNum(qty);
+    final amtStr = formatNum(amt);
+    final totalStr = formatNum(qty * amt);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4.0),
       child: Row(
@@ -312,11 +426,289 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                       .colorScheme
                       .onSurface
                       .withValues(alpha: 0.6))),
-          Text('$qty x ₹$amt = ₹${qty * amt}',
+          Text('$qtyStr x ₹$amtStr = ₹$totalStr',
               style: GoogleFonts.inter(
                   fontSize: 15,
                   color: Theme.of(context).colorScheme.onSurface,
                   fontWeight: FontWeight.w500)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectionTitle(String title) {
+    return Text(
+      title,
+      style: GoogleFonts.inter(
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        color: kPrimary,
+        letterSpacing: 0.3,
+      ),
+    );
+  }
+
+  Widget _buildPaymentStatusChip(PaymentStatus status) {
+    Color color;
+    String label;
+    switch (status) {
+      case PaymentStatus.paid:
+        color = kSuccessGreen;
+        label = '✓  Paid';
+        break;
+      case PaymentStatus.pending:
+        color = const Color(0xFFF59E0B);
+        label = '⏳  Pending';
+        break;
+      case PaymentStatus.partiallyPaid:
+        color = const Color(0xFFE65100);
+        label = '◑  Partially Paid';
+        break;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Text(
+        label,
+        style: GoogleFonts.inter(
+          color: color,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAuditRow(String label, DateTime? date) {
+    final text = date != null
+        ? DateFormat('dd MMM yyyy, hh:mm a').format(date)
+        : '—';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: GoogleFonts.inter(
+              fontSize: 12,
+              color: Theme.of(context)
+                  .colorScheme
+                  .onSurface
+                  .withValues(alpha: 0.45),
+            ),
+          ),
+          Text(
+            text,
+            style: GoogleFonts.inter(
+              fontSize: 12,
+              color: Theme.of(context)
+                  .colorScheme
+                  .onSurface
+                  .withValues(alpha: 0.60),
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPaymentHistorySection() {
+    return FutureBuilder<List<PaymentEvent>>(
+      future: DatabaseHelper().getPaymentEventsByTransactionId(_transaction.id!),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 30),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 20),
+            child: Text('Error loading payment history.'),
+          );
+        }
+
+        final events = snapshot.data ?? [];
+        final legacyBaseline = _transaction.legacyPaidBaseline ?? 0.0;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Divider(height: 30, thickness: 1),
+            _buildSectionTitle('Payment History'),
+            const SizedBox(height: 16),
+            
+            // Overall status context
+            if (_transaction.paymentStatus != null) ...[
+              _buildPaymentStatusChip(_transaction.paymentStatus!),
+              const SizedBox(height: 16),
+            ],
+
+            if (events.isEmpty && legacyBaseline > 0)
+              _buildLegacyFallback()
+            else if (events.isEmpty && legacyBaseline == 0)
+              Text(
+                'No payment history available.',
+                style: GoogleFonts.inter(
+                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                  fontStyle: FontStyle.italic,
+                  fontSize: 14,
+                ),
+              )
+            else
+              ...events.map((e) => _buildPaymentEventCard(e)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildLegacyFallback() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: kDangerRed.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: kDangerRed.withValues(alpha: 0.2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.info_outline, color: kDangerRed, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                'Legacy Record',
+                style: GoogleFonts.inter(
+                  color: kDangerRed,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Historical payment records are unavailable for this transaction because it was created before payment-event tracking was introduced.',
+            style: GoogleFonts.inter(
+              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.8),
+              height: 1.4,
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(height: 12),
+          // Show the legacy paid amount so users still see total context
+          _buildDetailRow('Legacy Amount Paid:', '₹${_transaction.legacyPaidBaseline?.toStringAsFixed(0)}'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPaymentEventCard(PaymentEvent event) {
+    final theme = Theme.of(context);
+    
+    // Check if recorded date is different from payment date
+    final pDate = event.paymentDate;
+    final cDate = event.createdAt;
+    final isDifferentDate = pDate.year != cDate.year || pDate.month != cDate.month || pDate.day != cDate.day;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.scaffoldBackgroundColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                DateFormat('dd MMM yyyy').format(event.paymentDate),
+                style: GoogleFonts.inter(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
+                ),
+              ),
+              Text(
+                '₹${event.amount.toStringAsFixed(0)}',
+                style: GoogleFonts.inter(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                  color: kSuccessGreen,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: kPrimary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  event.paymentMethod,
+                  style: GoogleFonts.inter(
+                    color: kPrimaryDeep,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (event.paymentReference != null && event.paymentReference!.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Ref: ${event.paymentReference}',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (event.paymentNote != null && event.paymentNote!.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Note: ${event.paymentNote}',
+              style: GoogleFonts.inter(
+                fontSize: 13,
+                fontStyle: FontStyle.italic,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+              ),
+            ),
+          ],
+          if (isDifferentDate) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Recorded On: ${DateFormat('dd MMM yyyy, hh:mm a').format(event.createdAt)}',
+              style: GoogleFonts.inter(
+                fontSize: 11,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+              ),
+            ),
+          ],
         ],
       ),
     );

@@ -1,6 +1,8 @@
 import 'package:agrivault/models/party_model.dart';
 import 'package:agrivault/models/transaction_model.dart';
 import 'package:agrivault/pages/analytics_page.dart';
+import 'package:agrivault/pages/backup_page.dart';
+import 'package:agrivault/pages/export_page.dart';
 import 'package:agrivault/pages/first_page.dart';
 import 'package:agrivault/pages/forget_password_page.dart';
 import 'package:agrivault/pages/history_page.dart';
@@ -56,6 +58,8 @@ class MyApp extends StatelessWidget {
             '/history': (context) => const HistoryPage(),
             '/analytics': (context) => const AnalyticsPage(),
             '/parties': (context) => const PartyDirectoryPage(),
+            '/backup': (context) => const BackupPage(),
+            '/export': (context) => const ExportPage(),
             '/about': (context) =>
                 const SettingsInfoPage(kind: SettingsInfoKind.about),
             '/terms': (context) =>

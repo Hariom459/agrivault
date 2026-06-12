@@ -174,137 +174,149 @@ class _LoginPageState extends State<LoginPage>
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
-        child: Stack(
+        child: Column(
           children: [
-            ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 28.0),
-              children: [
-                const SizedBox(height: 68),
-                FadeTransition(
-                  opacity: _headerFade,
-                  child: const LogoHeader(),
-                ),
-                const SizedBox(height: 28),
-                FadeTransition(
-                  opacity: _headerFade,
-                  child: Text(
-                    'Welcome back',
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.inter(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 26),
-                SlideTransition(
-                  position: _field1Slide,
-                  child: FadeTransition(
-                    opacity: _field1Fade,
-                    child: _AuthField(
-                      controller: _emailController,
-                      hint: 'Gmail address',
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      onSubmitted: (_) => _passwordFocus.requestFocus(),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SlideTransition(
-                  position: _field2Slide,
-                  child: FadeTransition(
-                    opacity: _field2Fade,
-                    child: _AuthPasswordField(
-                      controller: _passwordController,
-                      focusNode: _passwordFocus,
-                      isHidden: _isPasswordHidden,
-                      onToggle: () =>
-                          setState(() => _isPasswordHidden = !_isPasswordHidden),
-                      onSubmitted: (_) => _login(),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SlideTransition(
-                  position: _field2Slide,
-                  child: FadeTransition(
-                    opacity: _field2Fade,
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: GestureDetector(
-                        onTap: () =>
-                            Navigator.pushNamed(context, '/forget_password'),
-                        child: Text(
-                          'Forgot password?',
-                          style: GoogleFonts.inter(
-                            color: kPrimary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 26),
-                SlideTransition(
-                  position: _actionsSlide,
-                  child: FadeTransition(
-                    opacity: _actionsFade,
-                    child: _isLoading
-                        ? const Center(
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(vertical: 8),
-                              child:
-                                  CircularProgressIndicator(color: kPrimary),
-                            ),
-                          )
-                        : Column(
-                            children: [
-                              _AuthPrimaryButton(
-                                  label: 'Login', onTap: _login),
-                              const SizedBox(height: 12),
-                              _AuthGoogleButton(
-                                  label: 'Sign in with Google',
-                                  onTap: _loginWithGoogle),
-                            ],
-                          ),
-                  ),
-                ),
-                const SizedBox(height: 32),
-                FadeTransition(
-                  opacity: _actionsFade,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        "Don't have an account? ",
-                        style: GoogleFonts.inter(
-                          color: theme.colorScheme.onSurface
-                              .withValues(alpha: 0.55),
-                          fontSize: 13.5,
-                        ),
-                      ),
-                      GestureDetector(
-                        onTap: () => Navigator.pushNamed(context, '/register'),
-                        child: Text(
-                          'Register',
-                          style: GoogleFonts.inter(
-                            color: kPrimary,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 40),
-              ],
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: AppBackButton(),
+              ),
             ),
-            const Positioned(top: 16, left: 16, child: AppBackButton()),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 28.0),
+                children: [
+                  const SizedBox(height: 20),
+                  FadeTransition(
+                    opacity: _headerFade,
+                    child: const LogoHeader(),
+                  ),
+                  const SizedBox(height: 28),
+                  FadeTransition(
+                    opacity: _headerFade,
+                    child: Text(
+                      'Welcome back',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.inter(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 26),
+                  SlideTransition(
+                    position: _field1Slide,
+                    child: FadeTransition(
+                      opacity: _field1Fade,
+                      child: _AuthField(
+                        controller: _emailController,
+                        hint: 'Gmail address',
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        onSubmitted: (_) => _passwordFocus.requestFocus(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SlideTransition(
+                    position: _field2Slide,
+                    child: FadeTransition(
+                      opacity: _field2Fade,
+                      child: _AuthPasswordField(
+                        controller: _passwordController,
+                        focusNode: _passwordFocus,
+                        isHidden: _isPasswordHidden,
+                        onToggle: () =>
+                            setState(() => _isPasswordHidden = !_isPasswordHidden),
+                        onSubmitted: (_) => _login(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SlideTransition(
+                    position: _field2Slide,
+                    child: FadeTransition(
+                      opacity: _field2Fade,
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: GestureDetector(
+                          onTap: () =>
+                              Navigator.pushNamed(context, '/forget_password'),
+                          child: Text(
+                            'Forgot password?',
+                            style: GoogleFonts.inter(
+                              color: kPrimary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 26),
+                  SlideTransition(
+                    position: _actionsSlide,
+                    child: FadeTransition(
+                      opacity: _actionsFade,
+                      child: _isLoading
+                          ? const Center(
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(vertical: 8),
+                                child:
+                                    CircularProgressIndicator(color: kPrimary),
+                              ),
+                            )
+                          : Column(
+                              children: [
+                                _AuthPrimaryButton(
+                                    label: 'Login', onTap: _login),
+                                const SizedBox(height: 12),
+                                _AuthGoogleButton(
+                                    label: 'Sign in with Google',
+                                    onTap: _loginWithGoogle),
+                              ],
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+                  FadeTransition(
+                    opacity: _actionsFade,
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          "Don't have an account? ",
+                          style: GoogleFonts.inter(
+                            color: theme.colorScheme.onSurface
+                                .withValues(alpha: 0.55),
+                            fontSize: 13.5,
+                          ),
+                        ),
+                        GestureDetector(
+                          onTap: () => Navigator.pushNamed(context, '/register'),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4.0),
+                            child: Text(
+                              'Register',
+                              style: GoogleFonts.inter(
+                                color: kPrimary,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 40),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -360,7 +372,13 @@ class _AuthField extends StatelessWidget {
         onSubmitted: onSubmitted,
         decoration: InputDecoration(
           hintText: hint,
+          filled: false,
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
           hintStyle: GoogleFonts.inter(
             color: theme.colorScheme.onSurface.withValues(alpha: 0.38),
             fontSize: 14.5,
@@ -420,7 +438,13 @@ class _AuthPasswordField extends StatelessWidget {
               onSubmitted: onSubmitted,
               decoration: InputDecoration(
                 hintText: 'Password',
+                filled: false,
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
                 hintStyle: GoogleFonts.inter(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.38),
                   fontSize: 14.5,

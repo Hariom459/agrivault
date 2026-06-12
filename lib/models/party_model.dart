@@ -88,4 +88,32 @@ class Party {
       totalAmount: ((map['totalAmount'] as num?) ?? 0).toDouble(),
     );
   }
+
+  /// Serializes to JSON for cloud backup. Separate from SQLite column mapping.
+  Map<String, dynamic> toJsonMap() => {
+        'id': id,
+        'name': name,
+        'normalizedName': normalizedName,
+        'partyType': type.storageValue,
+        'phone': phone,
+        'address': address,
+        'notes': notes,
+        'createdAt': createdAt.toIso8601String(),
+        'lastSeenAt': lastSeenAt.toIso8601String(),
+      };
+
+  /// Deserializes from cloud backup JSON.
+  factory Party.fromJsonMap(Map<String, dynamic> json) {
+    return Party(
+      id: json['id'] as int?,
+      name: json['name'] as String,
+      normalizedName: json['normalizedName'] as String,
+      type: partyTypeFromStorage(json['partyType'] as String?),
+      phone: json['phone'] as String?,
+      address: json['address'] as String?,
+      notes: json['notes'] as String?,
+      createdAt: DateTime.parse(json['createdAt'] as String),
+      lastSeenAt: DateTime.parse(json['lastSeenAt'] as String),
+    );
+  }
 }

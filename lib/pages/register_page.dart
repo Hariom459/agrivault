@@ -162,154 +162,166 @@ class _RegisterPageState extends State<RegisterPage>
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
-        child: Stack(
+        child: Column(
           children: [
-            ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 28.0),
-              children: [
-                const SizedBox(height: 68),
-                FadeTransition(
-                  opacity: _fade(0.0, 0.30),
-                  child: const LogoHeader(),
-                ),
-                const SizedBox(height: 28),
-                FadeTransition(
-                  opacity: _fade(0.05, 0.35),
-                  child: Text(
-                    'Create account',
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.inter(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 26),
-                // Name field
-                SlideTransition(
-                  position: _slide(0.10, 0.40),
-                  child: FadeTransition(
-                    opacity: _fade(0.10, 0.40),
-                    child: _Field(
-                      controller: _nameController,
-                      hint: 'Full name',
-                      textInputAction: TextInputAction.next,
-                      onSubmitted: (_) => _emailFocus.requestFocus(),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                // Email field
-                SlideTransition(
-                  position: _slide(0.18, 0.48),
-                  child: FadeTransition(
-                    opacity: _fade(0.18, 0.48),
-                    child: _Field(
-                      controller: _emailController,
-                      hint: 'Gmail address',
-                      focusNode: _emailFocus,
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      onSubmitted: (_) => _passwordFocus.requestFocus(),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                // Password field
-                SlideTransition(
-                  position: _slide(0.26, 0.56),
-                  child: FadeTransition(
-                    opacity: _fade(0.26, 0.56),
-                    child: _PasswordField(
-                      controller: _passwordController,
-                      focusNode: _passwordFocus,
-                      hint: 'Password',
-                      isHidden: _isPasswordHidden,
-                      onToggle: () =>
-                          setState(() => _isPasswordHidden = !_isPasswordHidden),
-                      textInputAction: TextInputAction.next,
-                      onSubmitted: (_) => _confirmFocus.requestFocus(),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                // Confirm password field
-                SlideTransition(
-                  position: _slide(0.34, 0.64),
-                  child: FadeTransition(
-                    opacity: _fade(0.34, 0.64),
-                    child: _PasswordField(
-                      controller: _confirmController,
-                      focusNode: _confirmFocus,
-                      hint: 'Confirm password',
-                      isHidden: _isConfirmHidden,
-                      onToggle: () =>
-                          setState(() => _isConfirmHidden = !_isConfirmHidden),
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => _register(),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 26),
-                // Actions
-                SlideTransition(
-                  position: _slide(0.50, 0.82),
-                  child: FadeTransition(
-                    opacity: _fade(0.50, 0.82),
-                    child: _isLoading
-                        ? const Center(
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(vertical: 8),
-                              child:
-                                  CircularProgressIndicator(color: kPrimary),
-                            ),
-                          )
-                        : Column(
-                            children: [
-                              _PrimaryBtn(
-                                  label: 'Create Account',
-                                  onTap: _register),
-                              const SizedBox(height: 12),
-                              _GoogleBtn(
-                                  label: 'Continue with Google',
-                                  onTap: _continueWithGoogle),
-                            ],
-                          ),
-                  ),
-                ),
-                const SizedBox(height: 32),
-                FadeTransition(
-                  opacity: _fade(0.60, 0.90),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        'Already have an account? ',
-                        style: GoogleFonts.inter(
-                          color: theme.colorScheme.onSurface
-                              .withValues(alpha: 0.55),
-                          fontSize: 13.5,
-                        ),
-                      ),
-                      GestureDetector(
-                        onTap: () => Navigator.pushNamed(context, '/login'),
-                        child: Text(
-                          'Login',
-                          style: GoogleFonts.inter(
-                            color: kPrimary,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 40),
-              ],
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: AppBackButton(),
+              ),
             ),
-            const Positioned(top: 16, left: 16, child: AppBackButton()),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 28.0),
+                children: [
+                  const SizedBox(height: 20),
+                  FadeTransition(
+                    opacity: _fade(0.0, 0.30),
+                    child: const LogoHeader(),
+                  ),
+                  const SizedBox(height: 28),
+                  FadeTransition(
+                    opacity: _fade(0.05, 0.35),
+                    child: Text(
+                      'Create account',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.inter(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 26),
+                  // Name field
+                  SlideTransition(
+                    position: _slide(0.10, 0.40),
+                    child: FadeTransition(
+                      opacity: _fade(0.10, 0.40),
+                      child: _Field(
+                        controller: _nameController,
+                        hint: 'Full name',
+                        textInputAction: TextInputAction.next,
+                        onSubmitted: (_) => _emailFocus.requestFocus(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  // Email field
+                  SlideTransition(
+                    position: _slide(0.18, 0.48),
+                    child: FadeTransition(
+                      opacity: _fade(0.18, 0.48),
+                      child: _Field(
+                        controller: _emailController,
+                        hint: 'Gmail address',
+                        focusNode: _emailFocus,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        onSubmitted: (_) => _passwordFocus.requestFocus(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  // Password field
+                  SlideTransition(
+                    position: _slide(0.26, 0.56),
+                    child: FadeTransition(
+                      opacity: _fade(0.26, 0.56),
+                      child: _PasswordField(
+                        controller: _passwordController,
+                        focusNode: _passwordFocus,
+                        hint: 'Password',
+                        isHidden: _isPasswordHidden,
+                        onToggle: () =>
+                            setState(() => _isPasswordHidden = !_isPasswordHidden),
+                        textInputAction: TextInputAction.next,
+                        onSubmitted: (_) => _confirmFocus.requestFocus(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  // Confirm password field
+                  SlideTransition(
+                    position: _slide(0.34, 0.64),
+                    child: FadeTransition(
+                      opacity: _fade(0.34, 0.64),
+                      child: _PasswordField(
+                        controller: _confirmController,
+                        focusNode: _confirmFocus,
+                        hint: 'Confirm password',
+                        isHidden: _isConfirmHidden,
+                        onToggle: () =>
+                            setState(() => _isConfirmHidden = !_isConfirmHidden),
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _register(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 26),
+                  // Actions
+                  SlideTransition(
+                    position: _slide(0.50, 0.82),
+                    child: FadeTransition(
+                      opacity: _fade(0.50, 0.82),
+                      child: _isLoading
+                          ? const Center(
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(vertical: 8),
+                                child:
+                                    CircularProgressIndicator(color: kPrimary),
+                              ),
+                            )
+                          : Column(
+                              children: [
+                                _PrimaryBtn(
+                                    label: 'Create Account',
+                                    onTap: _register),
+                                const SizedBox(height: 12),
+                                _GoogleBtn(
+                                    label: 'Continue with Google',
+                                    onTap: _continueWithGoogle),
+                              ],
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+                  FadeTransition(
+                    opacity: _fade(0.60, 0.90),
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'Already have an account? ',
+                          style: GoogleFonts.inter(
+                            color: theme.colorScheme.onSurface
+                                .withValues(alpha: 0.55),
+                            fontSize: 13.5,
+                          ),
+                        ),
+                        GestureDetector(
+                          onTap: () => Navigator.pushNamed(context, '/login'),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4.0),
+                            child: Text(
+                              'Login',
+                              style: GoogleFonts.inter(
+                                color: kPrimary,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 40),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -368,7 +380,13 @@ class _Field extends StatelessWidget {
         onSubmitted: onSubmitted,
         decoration: InputDecoration(
           hintText: hint,
+          filled: false,
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
           hintStyle: GoogleFonts.inter(
             color: theme.colorScheme.onSurface.withValues(alpha: 0.38),
             fontSize: 14.5,
@@ -432,7 +450,13 @@ class _PasswordField extends StatelessWidget {
               onSubmitted: onSubmitted,
               decoration: InputDecoration(
                 hintText: hint,
+                filled: false,
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
                 hintStyle: GoogleFonts.inter(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.38),
                   fontSize: 14.5,

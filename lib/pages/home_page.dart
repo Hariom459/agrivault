@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:agrivault/models/transaction_model.dart';
+import 'package:agrivault/pages/outstanding_payments_sheet.dart';
 import 'package:agrivault/providers/theme_provider.dart';
 import 'package:agrivault/services/auth_service.dart';
 import 'package:agrivault/services/database_helper.dart';
@@ -28,6 +29,7 @@ class _HomePageState extends State<HomePage>
   List<Transaction> _transactions = [];
   Map<String, dynamic>? _localUser;
   bool _isLoading = true;
+  int _pendingCount = 0; // R5: pending + partially_paid count for bell badge
   late AnimationController _settingsIconController;
   bool _entranceComplete = false;
 
@@ -57,10 +59,13 @@ class _HomePageState extends State<HomePage>
     if (userEmail != null) {
       userData = await _dbHelper.getUserByEmail(userEmail);
     }
+    // R5: Load pending count (pending + partially_paid) for bell badge
+    final pendingCount = await _dbHelper.getPendingCount();
     if (mounted) {
       setState(() {
         _transactions = transactionsData;
         _localUser = userData;
+        _pendingCount = pendingCount;
         _isLoading = false;
       });
     }
@@ -206,6 +211,20 @@ class _HomePageState extends State<HomePage>
                       title: const Text('Business Charts'),
                       onPressed: (context) {
                         Navigator.pushNamed(context, '/analytics');
+                      },
+                    ),
+                    SettingsTile.navigation(
+                      leading: _drawerIcon(Icons.backup_outlined),
+                      title: const Text('Backup & Restore'),
+                      onPressed: (context) {
+                        Navigator.pushNamed(context, '/backup');
+                      },
+                    ),
+                    SettingsTile.navigation(
+                      leading: _drawerIcon(Icons.file_download_outlined),
+                      title: const Text('Export Data'),
+                      onPressed: (context) {
+                        Navigator.pushNamed(context, '/export');
                       },
                     ),
                     SettingsTile.switchTile(
@@ -371,23 +390,81 @@ class _HomePageState extends State<HomePage>
                       tooltip: 'Menu',
                     ),
                   ),
-                  GestureDetector(
-                    onTap: () async {
-                      await Navigator.pushNamed(context, '/info',
-                          arguments: 'home');
-                      _loadAllData();
-                    },
-                    child: Container(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: kPrimary, width: 2),
-                        boxShadow: const [kShadowLg],
+                  // ── Bell badge + Profile ─────────────────────
+                  Row(
+                    children: [
+                      // R5: Bell badge — pending + partially_paid only
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          IconButton(
+                            icon: Icon(
+                              _pendingCount > 0
+                                  ? Icons.notifications_rounded
+                                  : Icons.notifications_none_rounded,
+                              size: 26,
+                              color: _pendingCount > 0
+                                  ? kDangerRed
+                                  : Theme.of(context)
+                                      .colorScheme
+                                      .onSurface
+                                      .withValues(alpha: 0.50),
+                            ),
+                            onPressed: () async {
+                              await OutstandingPaymentsSheet.show(
+                                context,
+                                onPaymentUpdated: _loadAllData,
+                              );
+                            },
+                            tooltip: 'Outstanding Payments',
+                          ),
+                          if (_pendingCount > 0)
+                            Positioned(
+                              top: 6,
+                              right: 6,
+                              child: Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: const BoxDecoration(
+                                  color: kDangerRed,
+                                  shape: BoxShape.circle,
+                                ),
+                                constraints: const BoxConstraints(
+                                  minWidth: 17,
+                                  minHeight: 17,
+                                ),
+                                child: Text(
+                                  '$_pendingCount',
+                                  style: GoogleFonts.inter(
+                                    color: Colors.white,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                      child: CircleAvatar(
-                        radius: 22,
-                        backgroundImage: profileImageProvider,
+                      const SizedBox(width: 2),
+                      GestureDetector(
+                        onTap: () async {
+                          await Navigator.pushNamed(context, '/info',
+                              arguments: 'home');
+                          _loadAllData();
+                        },
+                        child: Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: kPrimary, width: 2),
+                            boxShadow: const [kShadowLg],
+                          ),
+                          child: CircleAvatar(
+                            radius: 22,
+                            backgroundImage: profileImageProvider,
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ],
               ),

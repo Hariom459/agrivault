@@ -6,6 +6,7 @@ import 'package:agrivault/widgets/shimmer_card.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'dart:async';
 import 'package:agrivault/providers/profile_provider.dart';
 import 'package:provider/provider.dart';
 
@@ -18,9 +19,9 @@ class HistoryPage extends StatefulWidget {
 
 class _HistoryPageState extends State<HistoryPage> {
   final DatabaseHelper _dbHelper = DatabaseHelper();
-  List<Transaction> _transactions = [];
   List<Transaction> _filteredTransactions = [];
   bool _isLoading = true;
+  Timer? _debounce;
 
   final TextEditingController _searchController = TextEditingController();
   DateTime? _fromDate;
@@ -29,38 +30,28 @@ class _HistoryPageState extends State<HistoryPage> {
   @override
   void initState() {
     super.initState();
-    _loadTransactions();
-    _searchController.addListener(_filterTransactions);
+    _filterTransactions();
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _debounce?.cancel();
     super.dispose();
   }
 
-  Future<void> _loadTransactions() async {
-    final data = await _dbHelper.getTransactions();
-    if (mounted) {
-      setState(() {
-        _transactions = data;
-        _filteredTransactions = data;
-        _isLoading = false;
-      });
-    }
+  void _onSearchChanged(String query) {
+    if (_debounce?.isActive ?? false) _debounce!.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), () {
+      _filterTransactions();
+    });
   }
 
-  void _filterTransactions() {
+  Future<void> _filterTransactions() async {
+    if (mounted) setState(() => _isLoading = true);
     final query = _searchController.text.toLowerCase();
-    List<Transaction> temp = List.from(_transactions);
+    List<Transaction> temp = await _dbHelper.searchTransactions(query);
 
-    if (query.isNotEmpty) {
-      temp = temp.where((t) {
-        return t.customerName.toLowerCase().contains(query) ||
-            t.grainType.toLowerCase().contains(query) ||
-            t.paymentMethod.toLowerCase().contains(query);
-      }).toList();
-    }
     if (_fromDate != null) {
       temp = temp.where((t) => !t.date.isBefore(_fromDate!)).toList();
     }
@@ -68,7 +59,12 @@ class _HistoryPageState extends State<HistoryPage> {
       final inclusive = _toDate!.add(const Duration(days: 1));
       temp = temp.where((t) => t.date.isBefore(inclusive)).toList();
     }
-    setState(() => _filteredTransactions = temp);
+    if (mounted) {
+      setState(() {
+        _filteredTransactions = temp;
+        _isLoading = false;
+      });
+    }
   }
 
   void _showFilterDialog() async {
@@ -103,7 +99,7 @@ class _HistoryPageState extends State<HistoryPage> {
     } else {
       await _dbHelper.deleteTransaction(transaction.date);
     }
-    _loadTransactions();
+    _filterTransactions();
   }
 
   bool get _isFilterActive =>
@@ -155,6 +151,7 @@ class _HistoryPageState extends State<HistoryPage> {
                       ),
                       child: TextField(
                         controller: _searchController,
+                        onChanged: _onSearchChanged,
                         style: GoogleFonts.inter(
                             color: theme.colorScheme.onSurface,
                             fontSize: 14.5),
@@ -386,6 +383,34 @@ class HistoryCard extends StatelessWidget {
           ? kPrimary
           : kSuccessGreen;
 
+  /// Returns chip color for payment status.
+  /// Returns null for legacy records (paymentStatus == null) — no chip shown.
+  Color? get _paymentChipColor {
+    switch (transaction.paymentStatus) {
+      case PaymentStatus.paid:
+        return kSuccessGreen;
+      case PaymentStatus.pending:
+        return const Color(0xFFF59E0B);
+      case PaymentStatus.partiallyPaid:
+        return const Color(0xFFE65100);
+      case null:
+        return null; // Legacy record — no chip
+    }
+  }
+
+  String? get _paymentLabel {
+    switch (transaction.paymentStatus) {
+      case PaymentStatus.paid:
+        return '✓ Paid';
+      case PaymentStatus.pending:
+        return '⏳ Pending';
+      case PaymentStatus.partiallyPaid:
+        return '◑ Partial';
+      case null:
+        return null; // Legacy record — no chip
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -423,6 +448,7 @@ class HistoryCard extends StatelessWidget {
                   const SizedBox(height: 3),
                   Row(
                     children: [
+                      // Mode chip
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 7, vertical: 2),
@@ -452,6 +478,27 @@ class HistoryCard extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 4),
+                  // Payment status chip — only shown for new records (non-null)
+                  if (_paymentChipColor != null && _paymentLabel != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 3),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: _paymentChipColor!.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          _paymentLabel!,
+                          style: GoogleFonts.inter(
+                            color: _paymentChipColor,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
                   Text(
                     DateFormat('dd MMM yyyy, hh:mm a')
                         .format(transaction.date),
@@ -460,6 +507,18 @@ class HistoryCard extends StatelessWidget {
                         color: theme.colorScheme.onSurface
                             .withValues(alpha: 0.38)),
                   ),
+                  if (transaction.matchedType != null && transaction.matchedValue != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        '🔍 Matched ${transaction.matchedType}: ${transaction.matchedValue}',
+                        style: GoogleFonts.inter(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: kPrimary.withValues(alpha: 0.8),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -474,6 +533,17 @@ class HistoryCard extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                       color: kPrimary),
                 ),
+                // Outstanding badge for partial/pending
+                if (transaction.outstandingAmount != null &&
+                    transaction.outstandingAmount! > 0)
+                  Text(
+                    '₹${transaction.outstandingAmount!.toStringAsFixed(0)} due',
+                    style: GoogleFonts.inter(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: kDangerRed,
+                    ),
+                  ),
                 IconButton(
                   icon: Icon(Icons.delete_outline,
                       color: kDangerRed.withValues(alpha: 0.60), size: 18),

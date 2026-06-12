@@ -44,6 +44,10 @@ class ProfileProvider with ChangeNotifier {
       _email = user.email;
 
       // Fetch custom data from the local database
+      await _dbHelper.ensureUserProfile(
+        email: user.email!,
+        name: user.displayName,
+      );
       final userData = await _dbHelper.getUserByEmail(user.email!);
       if (userData != null) {
         _profileImagePath = userData['profileImagePath'];

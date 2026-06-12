@@ -1,9 +1,9 @@
 import 'package:agrivault/services/auth_service.dart';
+import 'package:agrivault/utils/app_constants.dart';
+import 'package:agrivault/widgets/app_back_button.dart';
+import 'package:agrivault/widgets/logo_header.dart';
 import 'package:flutter/material.dart';
-
-// --- Constants for consistent styling ---
-const kPrimaryColor = Color(0xFFDB944B);
-const kTextDark = Color(0xFF0A0A0A);
+import 'package:google_fonts/google_fonts.dart';
 
 class ForgetPasswordPage extends StatefulWidget {
   const ForgetPasswordPage({super.key});
@@ -12,182 +12,213 @@ class ForgetPasswordPage extends StatefulWidget {
   State<ForgetPasswordPage> createState() => _ForgetPasswordPageState();
 }
 
-class _ForgetPasswordPageState extends State<ForgetPasswordPage> {
-  // --- Controllers and Services ---
-  final TextEditingController _emailController = TextEditingController();
-  final AuthService _authService = AuthService();
+class _ForgetPasswordPageState extends State<ForgetPasswordPage>
+    with SingleTickerProviderStateMixin {
+  final _emailController = TextEditingController();
+  final _authService = AuthService();
   bool _isLoading = false;
 
-  // --- Logic Methods ---
-  void _sendResetLink() async {
-    FocusScope.of(context).unfocus();
+  late AnimationController _entranceController;
 
-    if (_emailController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter your email address.')),
-      );
-      return;
-    }
-    if (!mounted) return;
-    setState(() => _isLoading = true);
-
-    await _authService.sendPasswordResetEmail(_emailController.text.trim());
-
-    if (!mounted) return;
-    setState(() => _isLoading = false);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Password reset link has been sent to your email.')),
-    );
-    Navigator.pop(context);
+  @override
+  void initState() {
+    super.initState();
+    _entranceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
+    )..forward();
   }
 
   @override
   void dispose() {
     _emailController.dispose();
+    _entranceController.dispose();
     super.dispose();
+  }
+
+  Animation<double> _fade(double begin, double end) {
+    return Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _entranceController,
+        curve: Interval(begin, end, curve: Curves.easeOut),
+      ),
+    );
+  }
+
+  Animation<Offset> _slide(double begin, double end) {
+    return Tween<Offset>(begin: const Offset(0, 0.12), end: Offset.zero)
+        .animate(
+      CurvedAnimation(
+        parent: _entranceController,
+        curve: Interval(begin, end, curve: Curves.easeOut),
+      ),
+    );
+  }
+
+  Future<void> _sendResetLink() async {
+    if (!mounted) return;
+    FocusScope.of(context).unfocus();
+
+    final email = _emailController.text.trim();
+    if (email.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter your email address.')),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    await _authService.sendPasswordResetEmail(email);
+
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+          content: Text('Reset link sent. Check your email inbox.')),
+    );
+    Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: const Color(0xFFF1E4D9),
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
-        child: Stack(
+        child: Column(
           children: [
-            ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 30.0),
-              children: [
-                const SizedBox(height: 60),
-
-                // --- Header Section ---
-                _buildLogoHeader(),
-                const SizedBox(height: 30),
-
-                // --- Form Section ---
-                const Center(
-                  child: Text(
-                    'Forgot password?',
-                    style: TextStyle(
-                      color: Colors.black,
-                      fontSize: 30,
-                      fontFamily: 'Inter',
-                      fontWeight: FontWeight.w500,
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: AppBackButton(),
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 28.0),
+                children: [
+                  const SizedBox(height: 20),
+                  FadeTransition(
+                    opacity: _fade(0.0, 0.30),
+                    child: const LogoHeader(),
+                  ),
+                  const SizedBox(height: 28),
+                  FadeTransition(
+                    opacity: _fade(0.10, 0.40),
+                    child: Text(
+                      'Forgot password?',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.inter(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.onSurface,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 24),
-                _buildEmailField(),
-                const SizedBox(height: 30),
-                _isLoading
-                    ? const Center(child: CircularProgressIndicator())
-                    : _buildVerifyButton(),
-                const SizedBox(height: 40),
-              ],
-            ),
-            
-            Positioned(
-              top: 20,
-              left: 20,
-              child: GestureDetector(
-                onTap: () => Navigator.pop(context),
-                child: Image.asset(
-                  'lib/assets/back_arrow.png',
-                  width: 35,
-                  height: 46,
-                  fit: BoxFit.fill,
-                ),
+                  const SizedBox(height: 8),
+                  FadeTransition(
+                    opacity: _fade(0.15, 0.45),
+                    child: Text(
+                      "Enter your email and we'll send you a reset link.",
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.inter(
+                        fontSize: 13.5,
+                        color:
+                            theme.colorScheme.onSurface.withValues(alpha: 0.55),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 30),
+                  SlideTransition(
+                    position: _slide(0.20, 0.55),
+                    child: FadeTransition(
+                      opacity: _fade(0.20, 0.55),
+                      child: Container(
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: theme.cardColor,
+                          borderRadius: BorderRadius.circular(13),
+                          boxShadow: [
+                            if (theme.brightness == Brightness.light)
+                              const BoxShadow(
+                                color: Color(0x0D000000),
+                                blurRadius: 8,
+                                offset: Offset(0, 3),
+                              ),
+                          ],
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        alignment: Alignment.centerLeft,
+                        child: TextField(
+                          controller: _emailController,
+                          keyboardType: TextInputType.emailAddress,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => _sendResetLink(),
+                          decoration: InputDecoration(
+                            hintText: 'Gmail address',
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            hintStyle: GoogleFonts.inter(
+                              color: theme.colorScheme.onSurface
+                                  .withValues(alpha: 0.38),
+                              fontSize: 14.5,
+                            ),
+                          ),
+                          style: GoogleFonts.inter(
+                              fontSize: 14.5,
+                              color: theme.colorScheme.onSurface),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 26),
+                  SlideTransition(
+                    position: _slide(0.40, 0.75),
+                    child: FadeTransition(
+                      opacity: _fade(0.40, 0.75),
+                      child: _isLoading
+                          ? const Center(
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(vertical: 8),
+                                child:
+                                    CircularProgressIndicator(color: kPrimary),
+                              ),
+                            )
+                          : SizedBox(
+                              width: double.infinity,
+                              height: 52,
+                              child: ElevatedButton(
+                                onPressed: _sendResetLink,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: kPrimary,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(13)),
+                                ),
+                                child: Text(
+                                  'Send Reset Link',
+                                  style: GoogleFonts.inter(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.white),
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 40),
+                ],
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-  
-  // --- Helper Widgets ---
-
-  Widget _buildLogoHeader() {
-    return Column(
-      children: [
-        Container(
-          width: 68,
-          height: 68,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(21),
-            image: const DecorationImage(
-              image: AssetImage("lib/assets/logo.png"),
-              fit: BoxFit.cover,
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        const Text(
-          'AgriVault',
-          style: TextStyle(
-            color: Color.fromARGB(218, 218, 127, 27),
-            fontSize: 45,
-            fontFamily: 'Instrument Sans',
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Track, clean, and sell grains with ease.',
-          style: TextStyle(
-            color: kTextDark,
-            fontSize: 15,
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w400,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildEmailField() {
-    return Container(
-      height: 52,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(15),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 21),
-      alignment: Alignment.centerLeft,
-      child: TextField(
-        controller: _emailController,
-        keyboardType: TextInputType.emailAddress,
-        decoration: const InputDecoration(
-          hintText: 'Enter your email',
-          border: InputBorder.none,
-        ),
-        style: const TextStyle(
-          color: Color(0xFF454343),
-          fontSize: 15,
-          fontFamily: 'Inter',
-        ),
-      ),
-    );
-  }
-
-  Widget _buildVerifyButton() {
-    return GestureDetector(
-      onTap: _sendResetLink,
-      child: Container(
-        height: 52,
-        decoration: BoxDecoration(
-          color: const Color(0xFFDB944B),
-          borderRadius: BorderRadius.circular(15),
-        ),
-        alignment: Alignment.center,
-        child: const Text(
-          'Send Reset Link',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 16,
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w500,
-          ),
         ),
       ),
     );

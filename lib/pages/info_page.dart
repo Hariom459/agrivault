@@ -2,7 +2,10 @@ import 'dart:io';
 import 'package:agrivault/providers/profile_provider.dart';
 import 'package:agrivault/services/auth_service.dart';
 import 'package:agrivault/services/database_helper.dart';
+import 'package:agrivault/utils/app_constants.dart';
+import 'package:agrivault/widgets/app_back_button.dart';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
@@ -19,7 +22,6 @@ class InfoPage extends StatefulWidget {
 }
 
 class _InfoPageState extends State<InfoPage> {
-  // --- STATE VARIABLES ---
   final AuthService _authService = AuthService();
   final DatabaseHelper _dbHelper = DatabaseHelper();
   late final TextEditingController _nameController;
@@ -28,18 +30,20 @@ class _InfoPageState extends State<InfoPage> {
 
   File? _newProfileImageFile;
   String? _savedImagePath;
+  bool _isSaving = false;
+  bool _entranceComplete = false;
 
-  // --- LIFECYCLE METHODS ---
   @override
   void initState() {
     super.initState();
     final user = _authService.currentUser;
-
     _nameController = TextEditingController(text: user?.displayName ?? '');
     _emailController = TextEditingController(text: user?.email ?? 'No email');
     _companyController = TextEditingController();
-
     _loadUserInfo();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _entranceComplete = true);
+    });
   }
 
   @override
@@ -50,7 +54,8 @@ class _InfoPageState extends State<InfoPage> {
     super.dispose();
   }
 
-  // --- DATA HANDLING METHODS ---
+  // ── Data ────────────────────────────────────────
+
   Future<void> _loadUserInfo() async {
     final userEmail = _authService.currentUser?.email;
     if (userEmail != null) {
@@ -68,39 +73,64 @@ class _InfoPageState extends State<InfoPage> {
     final userEmail = _authService.currentUser?.email;
     if (userEmail == null) return;
 
-    await _authService.updateDisplayName(_nameController.text.trim());
-    await _dbHelper.updateUserCompany(userEmail, _companyController.text.trim());
+    setState(() => _isSaving = true);
 
-    if (_newProfileImageFile != null) {
-      await _dbHelper.updateUserProfileImage(userEmail, _newProfileImageFile!.path);
-    }
+    try {
+      await _authService.updateDisplayName(_nameController.text.trim());
+      await _dbHelper.updateUserCompany(
+          userEmail, _companyController.text.trim());
 
-    if (mounted) {
-      Provider.of<ProfileProvider>(context, listen: false).loadProfile();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('User info saved!')),
-      );
+      if (_newProfileImageFile != null) {
+        await _dbHelper.updateUserProfileImage(
+            userEmail, _newProfileImageFile!.path);
+      }
+
+      if (mounted) {
+        Provider.of<ProfileProvider>(context, listen: false).loadProfile();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profile saved successfully!')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to save: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
+  // ── Image Picking ─────────────────────────────────
+
   Future<void> _pickImageWithPermission(ImageSource source) async {
-    final permission = source == ImageSource.camera ? Permission.camera : Permission.photos;
-    
-    final status = await permission.request();
+    if (source == ImageSource.gallery) {
+      // On Android 13+ the system image picker manages its own permissions.
+      // Attempt to open the picker directly; if it returns null the user
+      // denied access inside the picker — no crash, just no image.
+      await _pickImage(source);
+      return;
+    }
+
+    // Camera always requires an explicit permission grant.
+    final status = await Permission.camera.request();
 
     if (status.isGranted) {
-      _pickImage(source);
+      await _pickImage(source);
     } else if (status.isPermanentlyDenied) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Permission is required. Please enable it in app settings.')),
+          const SnackBar(
+              content: Text(
+                  'Camera permission is required. Please enable it in app settings.')),
         );
         openAppSettings();
       }
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Permission was denied.')),
+          const SnackBar(content: Text('Camera permission was denied.')),
         );
       }
     }
@@ -108,12 +138,14 @@ class _InfoPageState extends State<InfoPage> {
 
   Future<void> _pickImage(ImageSource source) async {
     final ImagePicker picker = ImagePicker();
-    final XFile? image = await picker.pickImage(source: source, imageQuality: 80);
+    final XFile? image =
+        await picker.pickImage(source: source, imageQuality: 80);
 
     if (image != null) {
       final directory = await getApplicationDocumentsDirectory();
       final String fileName = p.basename(image.path);
-      final File savedImage = await File(image.path).copy('${directory.path}/$fileName');
+      final File savedImage =
+          await File(image.path).copy('${directory.path}/$fileName');
 
       setState(() {
         _newProfileImageFile = savedImage;
@@ -121,126 +153,169 @@ class _InfoPageState extends State<InfoPage> {
     }
   }
 
-  // --- UI BUILD METHODS ---
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF1E4D9),
-      body: SafeArea(
-        child: Stack(
-          children: [
-            ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 18.0),
-              children: [
-                const SizedBox(height: 80),
-                _buildProfileImage(),
-                const SizedBox(height: 10),
-                const Center(
-                  child: Text(
-                    'User Info',
-                    style: TextStyle(color: Color(0xFFDB944B), fontSize: 16, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                _buildInfoCard(),
-                const SizedBox(height: 30),
-                _buildButtonRow(),
-                const SizedBox(height: 40),
-              ],
-            ),
-            Positioned(
-              top: 20,
-              left: 20,
-              child: GestureDetector(
-                onTap: () => Navigator.of(context).pop(),
-                child: Image.asset(
-                  'lib/assets/back_arrow.png',
-                  width: 35,
-                  height: 46,
-                  fit: BoxFit.fill,
+  void _showImagePickerSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Theme.of(context).cardColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 20),
+                decoration: BoxDecoration(
+                  color: Theme.of(context)
+                      .colorScheme
+                      .onSurface
+                      .withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
-            ),
-          ],
+              Text(
+                'Change profile photo',
+                style: GoogleFonts.inter(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: _ImageSourceOption(
+                      icon: Icons.camera_alt_rounded,
+                      label: 'Camera',
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        _pickImageWithPermission(ImageSource.camera);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: _ImageSourceOption(
+                      icon: Icons.photo_library_rounded,
+                      label: 'Gallery',
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        _pickImageWithPermission(ImageSource.gallery);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  // ✨ REVERTED: The dialog is now back to its original state without the "Remove Photo" option.
-  void _showImagePickerPopup(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (_) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: Center(
-          child: Container(
-            width: 218,
-            height: 119,
-            decoration: BoxDecoration(
-              color: const Color(0xFFECCBB4),
-              borderRadius: BorderRadius.circular(25),
-              border: Border.all(width: 2),
-            ),
-            child: Center(
-              child: Container(
-                width: 178,
-                height: 92,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(13),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0x3F000000),
-                      blurRadius: 4,
-                      offset: const Offset(0, 0),
+  // ── Build ─────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Top bar
+            Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12),
+              child: Row(
+                children: [
+                  const AppBackButton(),
+                  const Spacer(),
+                  Text(
+                    'Profile',
+                    style: GoogleFonts.inter(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurface,
                     ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          _pickImageWithPermission(ImageSource.camera);
-                        },
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Image.asset('lib/assets/camera.png', width: 48, height: 48),
-                            const SizedBox(height: 8),
-                            const Text("Camera", style: TextStyle(color: Colors.black)),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Container(
-                      width: 1,
-                      height: 60,
-                      color: const Color(0xFFF2E4DA),
-                    ),
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          _pickImageWithPermission(ImageSource.gallery);
-                        },
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Image.asset('lib/assets/gallery.png', width: 48, height: 48),
-                            const SizedBox(height: 8),
-                            const Text("Gallery", style: TextStyle(color: Colors.black)),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                  const Spacer(),
+                  const SizedBox(width: 40), // balance the back button
+                ],
               ),
             ),
-          ),
+            // Scrollable content
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 22.0),
+                children: [
+                  const SizedBox(height: 12),
+                  AnimatedScale(
+                    scale: _entranceComplete ? 1.0 : 0.9,
+                    duration: const Duration(milliseconds: 400),
+                    curve: Curves.easeOut,
+                    child: AnimatedOpacity(
+                      opacity: _entranceComplete ? 1.0 : 0.0,
+                      duration: const Duration(milliseconds: 400),
+                      curve: Curves.easeOut,
+                      child: _buildProfileImage(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  AnimatedOpacity(
+                    opacity: _entranceComplete ? 1.0 : 0.0,
+                    duration: const Duration(milliseconds: 400),
+                    curve: Curves.easeOut,
+                    child: Center(
+                      child: GestureDetector(
+                        onTap: _showImagePickerSheet,
+                        child: Text(
+                          'Change photo',
+                          style: GoogleFonts.inter(
+                            color: kPrimary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  AnimatedSlide(
+                    offset: _entranceComplete ? Offset.zero : const Offset(0, 0.05),
+                    duration: const Duration(milliseconds: 500),
+                    curve: Curves.easeOut,
+                    child: AnimatedOpacity(
+                      opacity: _entranceComplete ? 1.0 : 0.0,
+                      duration: const Duration(milliseconds: 500),
+                      curve: Curves.easeOut,
+                      child: _buildInfoCard(),
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  AnimatedSlide(
+                    offset: _entranceComplete ? Offset.zero : const Offset(0, 0.06),
+                    duration: const Duration(milliseconds: 600),
+                    curve: Curves.easeOut,
+                    child: AnimatedOpacity(
+                      opacity: _entranceComplete ? 1.0 : 0.0,
+                      duration: const Duration(milliseconds: 600),
+                      curve: Curves.easeOut,
+                      child: _buildActionButtons(),
+                    ),
+                  ),
+                  const SizedBox(height: 40),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -261,46 +336,79 @@ class _InfoPageState extends State<InfoPage> {
     }
 
     return GestureDetector(
-      onTap: () => _showImagePickerPopup(context),
+      onTap: _showImagePickerSheet,
       child: Center(
-        child: Container(
-          width: 102,
-          height: 101,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(26),
-            border: Border.all(color: const Color(0xFFDB944B), width: 1),
-            image: DecorationImage(
-              image: imageProvider,
-              fit: BoxFit.cover,
+        child: Stack(
+          children: [
+            Container(
+              width: 100,
+              height: 100,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: kPrimary, width: 2.5),
+                image: DecorationImage(
+                  image: imageProvider,
+                  fit: BoxFit.cover,
+                ),
+              ),
             ),
-          ),
+            Positioned(
+              bottom: 0,
+              right: 0,
+              child: Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: kPrimary,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    width: 2.5,
+                  ),
+                ),
+                child: const Icon(
+                  Icons.camera_alt_rounded,
+                  size: 15,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
   Widget _buildInfoCard() {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(13),
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.07)
+              : kPrimary.withValues(alpha: 0.18),
+        ),
+        boxShadow: isDark ? [] : [kShadowSm],
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildLabel('Name'),
-          const SizedBox(height: 5),
-          _buildInputField(_nameController, 'Enter your Name'),
+          const SizedBox(height: 8),
+          _buildInputField(_nameController, 'Enter your name'),
           const SizedBox(height: 20),
           _buildLabel('Company Name'),
-          const SizedBox(height: 5),
-          _buildInputField(_companyController, 'Enter Company Name'),
+          const SizedBox(height: 8),
+          _buildInputField(_companyController, 'Enter company name'),
           const SizedBox(height: 20),
-          _buildLabel('E-mail ID'),
-          const SizedBox(height: 5),
-          _buildInputField(_emailController, 'Enter E-mail ID', readOnly: true),
+          _buildLabel('Email'),
+          const SizedBox(height: 8),
+          _buildInputField(_emailController, 'Email address', readOnly: true),
         ],
       ),
     );
@@ -309,98 +417,201 @@ class _InfoPageState extends State<InfoPage> {
   Widget _buildLabel(String text) {
     return Text(
       text,
-      style: const TextStyle(
-        color: Color(0xFFDB944B),
-        fontSize: 15,
-        fontFamily: 'Inter',
+      style: GoogleFonts.inter(
+        color: kPrimary,
+        fontSize: 13.5,
         fontWeight: FontWeight.w600,
       ),
     );
   }
 
-  Widget _buildInputField(TextEditingController controller, String hint, {bool readOnly = false}) {
-    return Container(
-      height: 43,
-      decoration: BoxDecoration(
-        color: readOnly ? Colors.grey.shade200 : const Color(0xFFFCFCFC),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFDB944B), width: 1),
+  Widget _buildInputField(TextEditingController controller, String hint,
+      {bool readOnly = false}) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.10)
+        : kPrimary.withValues(alpha: 0.22);
+    final borderRadius = BorderRadius.circular(12);
+    return TextField(
+      controller: controller,
+      readOnly: readOnly,
+      style: GoogleFonts.inter(
+        fontSize: 15,
+        color: readOnly
+            ? theme.colorScheme.onSurface.withValues(alpha: 0.5)
+            : theme.colorScheme.onSurface,
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Center(
-          child: TextField(
-            controller: controller,
-            readOnly: readOnly,
-            style: TextStyle(
-              fontSize: 15,
-              fontFamily: 'Inter',
-              fontWeight: FontWeight.w400,
-              color: readOnly ? Colors.grey.shade600 : Colors.black,
-            ),
-            decoration: InputDecoration(
-              hintText: hint,
-              hintStyle: const TextStyle(color: Color(0xFF9B9B9B)),
-              border: InputBorder.none,
-            ),
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: GoogleFonts.inter(
+          color: theme.colorScheme.onSurface.withValues(alpha: 0.35),
+          fontSize: 14.5,
+        ),
+        filled: true,
+        fillColor: readOnly
+            ? theme.colorScheme.onSurface.withValues(alpha: 0.06)
+            : theme.cardColor,
+        isDense: true,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: borderRadius,
+          borderSide: BorderSide(color: borderColor, width: 1),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: borderRadius,
+          borderSide: BorderSide(
+            color: kPrimary.withValues(alpha: 0.55),
+            width: 1.5,
           ),
+        ),
+        disabledBorder: OutlineInputBorder(
+          borderRadius: borderRadius,
+          borderSide: BorderSide(color: borderColor, width: 1),
+        ),
+        border: OutlineInputBorder(
+          borderRadius: borderRadius,
+          borderSide: BorderSide(color: borderColor, width: 1),
         ),
       ),
     );
   }
 
-  Widget _buildButtonRow() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(13),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFDB944B),
-              fixedSize: const Size(130, 44),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: () async {
-              await _authService.signOut();
-              if (mounted) {
-                Navigator.pushNamedAndRemoveUntil(context, '/', (route) => false);
-              }
-            },
-            icon: Image.asset("lib/assets/logout.png", width: 18, height: 18),
-            label: const Text(
-              'Logout',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontFamily: 'Inter',
-                fontWeight: FontWeight.w500,
+  Widget _buildActionButtons() {
+    return Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Sign out?'),
+                    content: const Text(
+                        'You will be returned to the login screen.'),
+                    actions: [
+                      TextButton(
+                        child: const Text('Cancel'),
+                        onPressed: () => Navigator.of(ctx).pop(false),
+                      ),
+                      TextButton(
+                        child: Text('Sign out',
+                            style: GoogleFonts.inter(color: Colors.redAccent)),
+                        onPressed: () => Navigator.of(ctx).pop(true),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirmed == true) {
+                  await _authService.signOut();
+                  if (mounted) {
+                    Navigator.pushNamedAndRemoveUntil(
+                        context, '/', (route) => false);
+                  }
+                }
+              },
+              icon: const Icon(Icons.logout_rounded, size: 18),
+              label: Text(
+                'Logout',
+                style: GoogleFonts.inter(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.redAccent,
+                side: const BorderSide(color: Colors.redAccent, width: 1.2),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(13)),
               ),
             ),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFDB944B),
-              fixedSize: const Size(130, 44),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: _saveUserInfo,
-            child: const Text(
-              'Save',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontFamily: 'Inter',
-                fontWeight: FontWeight.w500,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: GestureDetector(
+            onTap: _isSaving ? null : _saveUserInfo,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: _isSaving
+                    ? null
+                    : const LinearGradient(
+                        colors: [kPrimary, kPrimaryDeep],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                color: _isSaving ? kPrimary.withValues(alpha: 0.5) : null,
+                borderRadius: BorderRadius.circular(13),
+                boxShadow: _isSaving ? [] : const [kShadowLg],
+              ),
+              child: SizedBox(
+                height: 50,
+                child: Center(
+                  child: _isSaving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white),
+                        )
+                      : Text(
+                          'Save Profile',
+                          style: GoogleFonts.inter(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                ),
               ),
             ),
           ),
-        ],
+        ),
+      ],
+    );
+  }
+}
+
+/// A tappable option tile for the image source bottom sheet.
+class _ImageSourceOption extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _ImageSourceOption({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 18),
+        decoration: BoxDecoration(
+          color: kPrimary.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, size: 32, color: kPrimary),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              style: GoogleFonts.inter(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

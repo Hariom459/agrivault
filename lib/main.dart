@@ -15,6 +15,8 @@ import 'package:agrivault/pages/settings_info_page.dart';
 import 'package:agrivault/pages/splash_screen.dart';
 import 'package:agrivault/pages/tran_page.dart';
 import 'package:agrivault/pages/transaction_details_page.dart';
+import 'package:agrivault/pages/customer_intelligence_screen.dart';
+import 'package:agrivault/pages/market_insights_screen.dart';
 import 'package:agrivault/providers/profile_provider.dart';
 import 'package:agrivault/providers/theme_provider.dart';
 import 'package:agrivault/services/auth_service.dart';
@@ -66,6 +68,7 @@ class MyApp extends StatelessWidget {
                 const SettingsInfoPage(kind: SettingsInfoKind.terms),
             '/tech': (context) =>
                 const SettingsInfoPage(kind: SettingsInfoKind.tech),
+            '/market_insights': (context) => const MarketInsightsScreen(),
             '/transaction': (context) {
               final mode = ModalRoute.of(context)?.settings.arguments
                       as TransactionMode? ??
@@ -96,6 +99,12 @@ class MyApp extends StatelessWidget {
               final party = settings.arguments as Party;
               return MaterialPageRoute(
                 builder: (context) => PartyLedgerPage(party: party),
+              );
+            }
+            if (settings.name == '/customer_intelligence') {
+              final partyId = settings.arguments as int;
+              return MaterialPageRoute(
+                builder: (context) => CustomerIntelligenceScreen(partyId: partyId),
               );
             }
             return null;

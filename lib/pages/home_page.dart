@@ -12,6 +12,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:settings_ui/settings_ui.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -236,6 +237,13 @@ class _HomePageState extends State<HomePage>
                           ? Icons.dark_mode
                           : Icons.dark_mode_outlined),
                       title: const Text('Dark Mode'),
+                    ),
+                    SettingsTile.navigation(
+                      leading: _drawerIcon(Icons.query_stats_rounded),
+                      title: const Text('Market Insights'),
+                      onPressed: (context) {
+                        Navigator.pushNamed(context, '/market_insights');
+                      },
                     ),
                   ],
                 ),
@@ -592,28 +600,31 @@ class _HomePageState extends State<HomePage>
                               letterSpacing: 0.8),
                         ),
                         const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: EntryChoiceCard(
-                                title: 'Grain Trade',
-                                subtitle: 'Buy or sell stock',
-                                icon: Icons.grain_rounded,
-                                onTap: () =>
-                                    _openEntry(TransactionMode.grainTrade),
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: EntryChoiceCard(
+                                  title: 'Grain Trade',
+                                  subtitle: 'Buy or sell stock',
+                                  icon: Icons.grain_rounded,
+                                  onTap: () =>
+                                      _openEntry(TransactionMode.grainTrade),
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: EntryChoiceCard(
-                                title: 'Cleaning Work',
-                                subtitle: 'Clean, pack, medicine',
-                                icon: Icons.inventory_2_outlined,
-                                onTap: () => _openEntry(
-                                    TransactionMode.cleaningPackaging),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: EntryChoiceCard(
+                                  title: 'Cleaning Work',
+                                  subtitle: 'Clean, pack, medicine',
+                                  icon: Icons.inventory_2_outlined,
+                                  onTap: () => _openEntry(
+                                      TransactionMode.cleaningPackaging),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ).animate().fade(duration: 400.ms, delay: 100.ms).slideY(begin: 0.1, curve: Curves.easeOutCubic),
                         ),
                       ],
                     ),
@@ -1105,7 +1116,7 @@ class _EntryChoiceCardState extends State<EntryChoiceCard> {
               Text(
                 widget.subtitle,
                 textAlign: TextAlign.center,
-                maxLines: 2,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.inter(
                   color: Theme.of(context)

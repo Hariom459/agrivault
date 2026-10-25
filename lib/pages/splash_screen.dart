@@ -45,7 +45,7 @@ class _SplashScreenState extends State<SplashScreen>
   Future<void> _initializeApp() async {
     await Future.delayed(const Duration(milliseconds: 1600));
     if (mounted) {
-      Navigator.of(context).pushReplacementNamed('/');
+      Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
     }
   }
 

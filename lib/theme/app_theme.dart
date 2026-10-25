@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:animations/animations.dart';
 
 class AppTheme {
   // ── Core palette ────────────────────────────────────────
   static const primary = Color(0xFFDB944B);
   static const primaryDeep = Color(0xFFC1793B);
-  static const lightBackground = Color(0xFFF1E4D9);
-  static const lightSurface = Color(0xFFFFFBF7);
+  static const lightBackground = Color(0xFFF8F9FA); // Sleek off-white
+  static const lightSurface = Color(0xFFFFFFFF);
   static const lightCard = Colors.white;
-  static const darkBackground = Color(0xFF1F1B18);
-  static const darkSurface = Color(0xFF2A2420);
-  static const darkCard = Color(0xFF332B25);
+  static const darkBackground = Color(0xFF121212); // Premium charcoal
+  static const darkSurface = Color(0xFF1E1E1E);
+  static const darkCard = Color(0xFF232323);
 
   // ── Public theme builders ────────────────────────────────
   static ThemeData light() {
@@ -71,11 +72,19 @@ class AppTheme {
       // ── Page transitions ────────────────────────────────
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
-          TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.android: SharedAxisPageTransitionsBuilder(
+            transitionType: SharedAxisTransitionType.scaled,
+          ),
           TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
-          TargetPlatform.macOS: FadeUpwardsPageTransitionsBuilder(),
-          TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.windows: SharedAxisPageTransitionsBuilder(
+            transitionType: SharedAxisTransitionType.scaled,
+          ),
+          TargetPlatform.macOS: SharedAxisPageTransitionsBuilder(
+            transitionType: SharedAxisTransitionType.scaled,
+          ),
+          TargetPlatform.linux: SharedAxisPageTransitionsBuilder(
+            transitionType: SharedAxisTransitionType.scaled,
+          ),
         },
       ),
 
@@ -95,21 +104,16 @@ class AppTheme {
       ),
 
       // ── Cards — layered depth system ────────────────────
-      // Light: white bg, amber border @ 18 % opacity, subtle shadow
-      // Dark : darkCard bg, white border @ 7 % opacity, no shadow
       cardTheme: CardThemeData(
         color: card,
-        elevation: 0,
-        shadowColor: Colors.transparent,
+        elevation: isDark ? 0 : 3,
+        shadowColor: isDark ? Colors.transparent : primary.withValues(alpha: 0.15),
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.07)
-                : primary.withValues(alpha: 0.18),
-            width: 1,
-          ),
+          borderRadius: BorderRadius.circular(16),
+          side: isDark
+              ? BorderSide(color: Colors.white.withValues(alpha: 0.05), width: 1)
+              : BorderSide.none,
         ),
         margin: EdgeInsets.zero,
       ),

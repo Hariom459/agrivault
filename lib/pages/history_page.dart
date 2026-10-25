@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import 'dart:async';
 import 'package:agrivault/providers/profile_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 
 class HistoryPage extends StatefulWidget {
   const HistoryPage({super.key});
@@ -321,14 +322,14 @@ class _HistoryPageState extends State<HistoryPage> {
                                       final t =
                                           _filteredTransactions[index];
                                       return Padding(
-                                        padding: const EdgeInsets.only(
-                                            bottom: 10.0),
-                                        child: HistoryCard(
-                                          transaction: t,
-                                          onDelete: () =>
-                                              _deleteTransaction(t),
-                                        ),
-                                      );
+                                          padding: const EdgeInsets.only(
+                                              bottom: 10.0),
+                                          child: HistoryCard(
+                                            transaction: t,
+                                            onDelete: () =>
+                                                _deleteTransaction(t),
+                                          ).animate().fade(duration: 300.ms, delay: (40 * index).ms).slideY(begin: 0.1, curve: Curves.easeOutQuad),
+                                        );
                                     },
                                   ),
                       ),

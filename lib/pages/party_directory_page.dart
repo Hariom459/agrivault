@@ -7,7 +7,7 @@ import 'package:agrivault/widgets/shimmer_card.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
-
+import 'package:flutter_animate/flutter_animate.dart';
 class PartyDirectoryPage extends StatefulWidget {
   const PartyDirectoryPage({super.key});
 
@@ -173,7 +173,10 @@ class _PartyDirectoryPageState extends State<PartyDirectoryPage> {
                               const SizedBox(height: 10),
                           itemBuilder: (context, index) {
                             final party = _parties[index];
-                            return PartyCard(party: party);
+                            return PartyCard(party: party)
+                                .animate()
+                                .fade(duration: 300.ms, delay: (50 * index).ms)
+                                .slideY(begin: 0.1, curve: Curves.easeOutQuad);
                           },
                         ),
             ),
@@ -551,6 +554,59 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
               ),
             ),
             const SizedBox(height: 16),
+            
+            // ── Customer Intelligence ────────────────────────────────
+            GestureDetector(
+              onTap: () => Navigator.pushNamed(
+                context,
+                '/customer_intelligence',
+                arguments: widget.party.id,
+              ),
+              child: AgriCard(
+                radius: 14,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: kPrimary.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(Icons.insights_rounded, color: kPrimary, size: 20),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Customer Intelligence',
+                            style: GoogleFonts.inter(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 15,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                          Text(
+                            'View health score and risk factors',
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
 
             // ── Transaction list ──────────────────────────────────────
             Expanded(
@@ -660,7 +716,7 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                                   ],
                                 ),
                               ),
-                            );
+                            ).animate().fade(duration: 300.ms, delay: (40 * index).ms).slideX(begin: 0.05, curve: Curves.easeOutQuad);
                            },
                         ),
             ),

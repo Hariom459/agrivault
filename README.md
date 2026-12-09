@@ -9,7 +9,7 @@
 [![Storage](https://img.shields.io/badge/Database-Per--User%20SQLite%20(v12)-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org)
 [![Cloud Sync](https://img.shields.io/badge/Sync-Offline--First%20Firebase-FFCA28?logo=firebase&logoColor=black)](https://firebase.google.com)
 [![Tests](https://img.shields.io/badge/Tests-21%20Passing-3DAA6D)](#quality--testing)
-[![License: MIT](https://img.shields.io/badge/License-MIT-DB944B.svg)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-DB944B.svg)](LICENSE)
 
 *Built for wholesale grain merchants, mandi traders, and agricultural cleaning & packaging operators—engineered with strict multi-account isolation, WhatsApp-style offline-first cloud sync, immutable payment ledgers, and live harvest analytics.*
 
@@ -90,7 +90,8 @@ agrivault/
 │   └── widget_test.dart                 # Unit & widget test suite (21 passing tests)
 ├── CHANGELOG.md                         # Release notes & version milestones
 ├── CONTRIBUTING.md                      # Development & contribution guidelines
-├── LICENSE                              # MIT License
+├── LICENSE                              # Apache License 2.0
+├── NOTICE                               # Mandatory author attribution & third-party notices
 └── pubspec.yaml                         # Dependencies & asset manifest
 ```
 
@@ -146,7 +147,7 @@ See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for Firebase Storage security rul
 
 ---
 
-## Citations & License
+## Attribution, Citations & License
 
-- All external agricultural, meteorological, and trade policy sources are documented in [`docs/CITATIONS.md`](docs/CITATIONS.md).
-- Released under the [MIT License](LICENSE).
+- **Author & Mandatory Attribution:** Created by **Hariom Pareek (`Hariom459`)**. Licensed under the [**Apache License, Version 2.0**](LICENSE). Any public use, fork, redistribution, or published build **must** preserve the copyright notice, document file modifications, and include the [`NOTICE`](NOTICE) attribution file giving visible credit to the author.
+- **Third-Party Data & Service Boundaries:** All external agricultural, meteorological (Open-Meteo non-commercial/CC BY 4.0 terms), and open-source citations are documented in [`docs/CITATIONS.md`](docs/CITATIONS.md). Contributors publishing their own builds must configure their own Firebase project rather than reusing the author's Firebase resources.

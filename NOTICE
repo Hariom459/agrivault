@@ -1,0 +1,22 @@
+AgriVault — Digital Grain Ledger, Payment Reconciliation & Market Intelligence
+Copyright 2026 Hariom Pareek (GitHub: Hariom459)
+
+This product includes software developed by Hariom Pareek (https://github.com/Hariom459/agrivault).
+
+ATTRIBUTION REQUIREMENT (Apache License, Version 2.0, Section 4(d)):
+If you use, fork, publish, redistribute, or build derivative works from this
+repository in Source or Object/APK/App form, you MUST retain this NOTICE file
+and provide visible credit to the original author:
+  "Built with AgriVault by Hariom Pareek (https://github.com/Hariom459/agrivault)"
+alongside prominent notices stating any files you modified.
+
+THIRD-PARTY SERVICE & DATA NOTICES:
+- Weather & Soil Forecast Data: Powered by Open-Meteo (https://open-meteo.com/),
+  licensed under CC BY 4.0 for non-commercial, personal, educational, and public
+  research use. Any commercial deployment of this software must separately
+  comply with Open-Meteo's Commercial API licensing terms.
+- Indian MSP, EXIM & Scheme Reference Data: Curated from public Government of
+  India releases (CACP / PIB / DGFT / MoA&FW). See docs/CITATIONS.md.
+- Firebase & Google Sign-In: Forks and redistributed builds must configure
+  their own Firebase project credentials (android/app/google-services.json)
+  rather than reusing the original author's Firebase project resources.

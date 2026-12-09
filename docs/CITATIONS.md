@@ -20,7 +20,7 @@ Commodity reference benchmarks in `lib/services/market_insights_service.dart` ar
 
 - **Open-Meteo Forecast API** (`https://api.open-meteo.com/v1/forecast`):
   Provides 7-day forecast datasets (`current`, `hourly`, and `daily` variables) across 6 Indian grain trading hubs (**Nagpur**, **Indore**, **Karnal**, **Jaipur**, **Nashik**, **Lucknow**) used by `MarketInsightsService.evaluateHarvestOutlook`.
-  Open-Meteo Weather API data is openly accessible without API key lock-in under CC BY 4.0 / open meteorological upstream licenses ([open-meteo.com](https://open-meteo.com/)).
+  Open-Meteo Weather API data is licensed under **CC BY 4.0** for **non-commercial, personal, educational, and public research use** (<10,000 requests/day without an API key; attributed in-app on `MarketInsightsScreen`). Commercial deployments require a paid Open-Meteo commercial API plan ([open-meteo.com](https://open-meteo.com/)).
 
 ---
 
@@ -29,7 +29,7 @@ Commodity reference benchmarks in `lib/services/market_insights_service.dart` ar
 | Package | Role in AgriVault | License / Registry |
 |---|---|---|
 | `sqflite` & `path` | Local multi-tenant SQLite relational ledger (`Schema v12`) | [pub.dev/packages/sqflite](https://pub.dev/packages/sqflite) |
-| `firebase_core`, `firebase_auth`, `firebase_storage`, `google_sign_in` | User authentication and tenant-scoped cloud snapshot backup/restore | [firebase.google.com](https://firebase.google.com/) |
+| `firebase_core`, `firebase_auth`, `firebase_storage`, `google_sign_in` | User authentication and tenant-scoped cloud snapshot backup/restore *(forks/published builds must use their own Firebase project credentials)* | [firebase.google.com](https://firebase.google.com/) |
 | `provider` | Reactive state propagation (`ProfileProvider`, `LocaleProvider`) | [pub.dev/packages/provider](https://pub.dev/packages/provider) |
 | `fl_chart` | Interactive bar charts and analytical visualizations | [pub.dev/packages/fl_chart](https://pub.dev/packages/fl_chart) |
 | `pdf` (`^3.11.3`) | Printable receipts and financial PDF generation | [pub.dev/packages/pdf](https://pub.dev/packages/pdf) |

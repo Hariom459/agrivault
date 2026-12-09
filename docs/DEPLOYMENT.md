@@ -9,7 +9,7 @@ This guide documents local verification, Android APK packaging, Firebase configu
 | Requirement | Verified Environment | Notes |
 |---|---|---|
 | **Flutter SDK** | `3.32.8` (Dart `3.8.1`, `sdk: '>=3.2.3 <4.0.0'`) | Install from [flutter.dev](https://docs.flutter.dev/get-started/install) |
-| **Java JDK** | Java `11` (`JavaVersion.VERSION_11`) | Required by `android/app/build.gradle.kts` |
+| **Java JDK** | Java `17` (targets `JavaVersion.VERSION_11` bytecode) | Required to run Android Gradle Plugin `8.7.3` (`android/settings.gradle.kts`) |
 | **Android NDK / SDK** | `minSdk = 23`, `ndkVersion = "27.0.12077973"` | Configure via Android Studio / `sdkmanager` |
 | **Firebase Project** | Auth + Cloud Storage enabled | Requires `android/app/google-services.json` |
 

@@ -3,6 +3,7 @@ import 'package:agrivault/providers/profile_provider.dart';
 import 'package:agrivault/services/auth_service.dart';
 import 'package:agrivault/services/database_helper.dart';
 import 'package:agrivault/utils/app_constants.dart';
+import 'package:agrivault/utils/app_strings.dart';
 import 'package:agrivault/widgets/app_back_button.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -224,6 +225,7 @@ class _InfoPageState extends State<InfoPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = AppStrings.of(context);
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -239,7 +241,7 @@ class _InfoPageState extends State<InfoPage> {
                   const AppBackButton(),
                   const Spacer(),
                   Text(
-                    'Profile',
+                    strings.isHindi ? 'प्रोफ़ाइल' : 'Profile',
                     style: GoogleFonts.inter(
                       fontSize: 18,
                       fontWeight: FontWeight.w600,
@@ -277,7 +279,7 @@ class _InfoPageState extends State<InfoPage> {
                       child: GestureDetector(
                         onTap: _showImagePickerSheet,
                         child: Text(
-                          'Change photo',
+                          strings.isHindi ? 'फ़ोटो बदलें' : 'Change photo',
                           style: GoogleFonts.inter(
                             color: kPrimary,
                             fontSize: 13,
@@ -384,6 +386,7 @@ class _InfoPageState extends State<InfoPage> {
   Widget _buildInfoCard() {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final strings = AppStrings.of(context);
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -400,17 +403,22 @@ class _InfoPageState extends State<InfoPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildLabel('Name'),
+          _buildLabel(strings.isHindi ? 'नाम' : 'Name'),
           const SizedBox(height: 8),
-          _buildInputField(_nameController, 'Enter your name'),
+          _buildInputField(
+              _nameController, strings.isHindi ? 'अपना नाम दर्ज करें' : 'Enter your name'),
           const SizedBox(height: 20),
-          _buildLabel('Company Name'),
+          _buildLabel(strings.isHindi ? 'कंपनी / दुकान का नाम' : 'Company Name'),
           const SizedBox(height: 8),
-          _buildInputField(_companyController, 'Enter company name'),
+          _buildInputField(_companyController,
+              strings.isHindi ? 'कंपनी का नाम दर्ज करें' : 'Enter company name'),
           const SizedBox(height: 20),
-          _buildLabel('Email'),
+          _buildLabel(strings.isHindi ? 'ईमेल' : 'Email'),
           const SizedBox(height: 8),
-          _buildInputField(_emailController, 'Email address', readOnly: true),
+          _buildInputField(
+              _emailController,
+              strings.isHindi ? 'ईमेल पता' : 'Email address',
+              readOnly: true),
         ],
       ),
     );
@@ -481,6 +489,7 @@ class _InfoPageState extends State<InfoPage> {
   }
 
   Widget _buildActionButtons() {
+    final strings = AppStrings.of(context);
     return Row(
       children: [
         Expanded(
@@ -491,16 +500,15 @@ class _InfoPageState extends State<InfoPage> {
                 final confirmed = await showDialog<bool>(
                   context: context,
                   builder: (ctx) => AlertDialog(
-                    title: const Text('Sign out?'),
-                    content: const Text(
-                        'You will be returned to the login screen.'),
+                    title: Text(strings.signOutTitle),
+                    content: Text(strings.signOutMessage),
                     actions: [
                       TextButton(
-                        child: const Text('Cancel'),
+                        child: Text(strings.cancel),
                         onPressed: () => Navigator.of(ctx).pop(false),
                       ),
                       TextButton(
-                        child: Text('Sign out',
+                        child: Text(strings.signOut,
                             style: GoogleFonts.inter(color: Colors.redAccent)),
                         onPressed: () => Navigator.of(ctx).pop(true),
                       ),
@@ -517,7 +525,7 @@ class _InfoPageState extends State<InfoPage> {
               },
               icon: const Icon(Icons.logout_rounded, size: 18),
               label: Text(
-                'Logout',
+                strings.signOut,
                 style: GoogleFonts.inter(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
@@ -560,7 +568,7 @@ class _InfoPageState extends State<InfoPage> {
                               strokeWidth: 2, color: Colors.white),
                         )
                       : Text(
-                          'Save Profile',
+                          strings.saveProfileBtn,
                           style: GoogleFonts.inter(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,

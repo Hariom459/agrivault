@@ -191,6 +191,14 @@ class Transaction {
   final DateTime? updatedAt;
   final DateTime? paymentReceivedAt;
 
+  /// True when this record is a Grain Trade Purchase (inventory bought / money out).
+  bool get isPurchase =>
+      mode == TransactionMode.grainTrade &&
+      tradeDirection == TradeDirection.purchase;
+
+  /// True when this record represents revenue / cash inflow (Grain Sale, Cleaning Work, or legacy general entry).
+  bool get isSaleOrService => !isPurchase;
+
   Transaction({
     this.id,
     this.partyId,

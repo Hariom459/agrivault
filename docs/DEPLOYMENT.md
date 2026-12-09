@@ -24,7 +24,7 @@ flutter pub get
 # 2. Run static analyzer (must report zero issues)
 flutter analyze --no-pub
 
-# 3. Execute unit and widget test suite (19 tests)
+# 3. Execute unit and widget test suite (21 tests)
 flutter test --no-pub
 
 # 4. Build release APK (verify locally before distributing)

@@ -73,13 +73,14 @@ class _PartyDirectoryPageState extends State<PartyDirectoryPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = AppStrings.of(context);
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         automaticallyImplyLeading: widget.showBackButton,
-        title: Text(AppStrings.of(context).peopleLedgerTitle),
+        title: Text(strings.peopleLedgerTitle),
         iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
       ),
       body: Padding(
@@ -95,17 +96,17 @@ class _PartyDirectoryPageState extends State<PartyDirectoryPage> {
                 child: Row(
                   children: [
                     _StatBadge(
-                      label: 'Parties',
+                      label: strings.partiesCountLabel,
                       value: '${_parties.length}',
                     ),
                     _VerticalDivider(),
                     _StatBadge(
-                      label: 'Total Volume',
+                      label: strings.totalVolumeLabel,
                       value: '₹${_formatAmount(_totalVolume)}',
                     ),
                     _VerticalDivider(),
                     _StatBadge(
-                      label: 'Avg Deal',
+                      label: strings.avgDealLabel,
                       value: '₹${_formatAmount(_avgPerParty)}',
                     ),
                   ],
@@ -129,7 +130,7 @@ class _PartyDirectoryPageState extends State<PartyDirectoryPage> {
                   fontSize: 14.5,
                 ),
                 decoration: InputDecoration(
-                  hintText: 'Search Ram, Gopal, supplier, farmer...',
+                  hintText: strings.searchPeopleHint,
                   hintStyle: GoogleFonts.inter(
                     color: theme.colorScheme.onSurface.withValues(alpha: 0.38),
                     fontSize: 14,
@@ -176,7 +177,7 @@ class _PartyDirectoryPageState extends State<PartyDirectoryPage> {
                                   color: kPrimary.withValues(alpha: 0.3)),
                               const SizedBox(height: 10),
                               Text(
-                                'No people found',
+                                strings.noPeopleFound,
                                 style: GoogleFonts.inter(
                                   color: theme.colorScheme.onSurface
                                       .withValues(alpha: 0.45),
@@ -288,6 +289,7 @@ class _PartyCardState extends State<PartyCard> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final theme = Theme.of(context);
+    final strings = AppStrings.of(context);
 
     return GestureDetector(
       onTapDown: (_) => setState(() => _pressed = true),
@@ -369,22 +371,22 @@ class _PartyCardState extends State<PartyCard> {
                       children: [
                         if (widget.party.hasGrainTrade)
                           _PartyServiceChip(
-                            label: 'Grain Trade',
+                            label: strings.grainTradeTitle,
                             color: kPrimary,
                           ),
                         if (widget.party.hasCleaningWork)
                           _PartyServiceChip(
-                            label: 'Cleaning Work',
+                            label: strings.cleaningWorkTitle,
                             color: kSuccessGreen,
                           ),
                         if (!widget.party.hasGrainTrade &&
                             !widget.party.hasCleaningWork)
                           _PartyServiceChip(
-                            label: widget.party.type.label,
+                            label: strings.partyTypeLabel(widget.party.type),
                             color: kPrimary,
                           ),
                         Text(
-                          '· ${widget.party.transactionCount} entries',
+                          '· ${strings.entriesCount(widget.party.transactionCount)}',
                           style: GoogleFonts.inter(
                             color: theme.colorScheme.onSurface
                                 .withValues(alpha: 0.45),
@@ -410,7 +412,7 @@ class _PartyCardState extends State<PartyCard> {
                     ),
                   ),
                   Text(
-                    'Total',
+                    strings.total,
                     style: GoogleFonts.inter(
                       fontSize: 10,
                       color: theme.colorScheme.onSurface
@@ -564,19 +566,29 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
       filterLedgerTransactions(_transactions, _selectedSegment);
 
   // ── Computed stats (for the active segment) ─────────────
-  double _outstandingFor(List<Transaction> list) => list.fold<double>(
-        0,
-        (sum, t) => sum + (t.outstandingAmount ?? 0),
-      );
+  double _receivableFor(List<Transaction> list) => list
+      .where((t) => t.isSaleOrService)
+      .fold<double>(0, (sum, t) => sum + (t.outstandingAmount ?? 0));
+
+  double _payableFor(List<Transaction> list) => list
+      .where((t) => t.isPurchase)
+      .fold<double>(0, (sum, t) => sum + (t.outstandingAmount ?? 0));
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final strings = AppStrings.of(context);
     final visible = _visibleTransactions;
-    final total = visible.fold<double>(0, (sum, t) => sum + t.totalAmount);
-    final avg = visible.isEmpty ? 0.0 : total / visible.length;
-    final segmentOutstanding = _outstandingFor(visible);
+    final salesTotal = visible
+        .where((t) => t.isSaleOrService)
+        .fold<double>(0, (sum, t) => sum + t.totalAmount);
+    final purchaseTotal = visible
+        .where((t) => t.isPurchase)
+        .fold<double>(0, (sum, t) => sum + t.totalAmount);
+    final receivableDue = _receivableFor(visible);
+    final payableDue = _payableFor(visible);
+    final avg = visible.isEmpty ? 0.0 : (salesTotal + purchaseTotal) / visible.length;
 
     final grainCount =
         filterLedgerTransactions(_transactions, LedgerSegment.grainTrade)
@@ -691,7 +703,7 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                     children: [
                       Expanded(
                         child: _LedgerStat(
-                          label: 'Entries',
+                          label: strings.entries,
                           value: _isLoading
                               ? '—'
                               : visible.length.toString(),
@@ -703,10 +715,14 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                           color: kPrimary.withValues(alpha: 0.14)),
                       Expanded(
                         child: _LedgerStat(
-                          label: 'Total',
+                          label: (purchaseTotal > 0 && salesTotal == 0)
+                              ? strings.purchasesLabel
+                              : strings.salesAndWork,
                           value: _isLoading
                               ? '—'
-                              : '₹${total.toStringAsFixed(0)}',
+                              : (purchaseTotal > 0 && salesTotal == 0)
+                                  ? '₹${purchaseTotal.toStringAsFixed(0)}'
+                                  : '₹${salesTotal.toStringAsFixed(0)}',
                         ),
                       ),
                       Container(
@@ -715,16 +731,32 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                           color: kPrimary.withValues(alpha: 0.14)),
                       Expanded(
                         child: _LedgerStat(
-                          label: 'Avg',
+                          label: (purchaseTotal > 0 && salesTotal > 0)
+                              ? strings.netBalance
+                              : strings.avg,
                           value: _isLoading
                               ? '—'
-                              : '₹${avg.toStringAsFixed(0)}',
+                              : (purchaseTotal > 0 && salesTotal > 0)
+                                  ? '${(salesTotal - purchaseTotal) < 0 ? '-' : ''}₹${(salesTotal - purchaseTotal).abs().toStringAsFixed(0)}'
+                                  : '₹${avg.toStringAsFixed(0)}',
                         ),
                       ),
                     ],
                   ),
-                  // Outstanding balance warning — shown only when > 0
-                  if (!_isLoading && segmentOutstanding > 0) ...[
+                  if (!_isLoading && purchaseTotal > 0 && salesTotal > 0) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      '${strings.purchasesLabel}: ₹${purchaseTotal.toStringAsFixed(0)}  ·  ${strings.avg}: ₹${avg.toStringAsFixed(0)}',
+                      style: GoogleFonts.inter(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        color: theme.colorScheme.onSurface
+                            .withValues(alpha: 0.55),
+                      ),
+                    ),
+                  ],
+                  // Receivable balance warning — shown only when > 0
+                  if (!_isLoading && receivableDue > 0) ...[
                     const SizedBox(height: 10),
                     Container(
                       width: double.infinity,
@@ -739,25 +771,30 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Row(
-                            children: [
-                              const Icon(Icons.warning_amber_rounded,
-                                  color: kDangerRed, size: 15),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Outstanding Balance',
-                                style: GoogleFonts.inter(
-                                  color: kDangerRed,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
+                          Flexible(
+                            child: Row(
+                              children: [
+                                const Icon(Icons.warning_amber_rounded,
+                                    color: kDangerRed, size: 15),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    strings.receivableDueLabel,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.inter(
+                                      color: kDangerRed,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                           Row(
                             children: [
                               Text(
-                                '₹${segmentOutstanding.toStringAsFixed(0)}',
+                                '₹${receivableDue.toStringAsFixed(0)}',
                                 style: GoogleFonts.inter(
                                   color: kDangerRed,
                                   fontSize: 14,
@@ -767,7 +804,7 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                               const SizedBox(width: 8),
                               GestureDetector(
                                 onTap: () =>
-                                    _sendPaymentReminder(segmentOutstanding),
+                                    _sendPaymentReminder(receivableDue),
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 8, vertical: 4),
@@ -782,7 +819,7 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                                           size: 12, color: kDangerRed),
                                       const SizedBox(width: 4),
                                       Text(
-                                        'Remind',
+                                        strings.remindBtn,
                                         style: GoogleFonts.inter(
                                           color: kDangerRed,
                                           fontSize: 11,
@@ -794,6 +831,55 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                                 ),
                               ),
                             ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  // Payable balance notice (credit purchases owed to supplier/farmer)
+                  if (!_isLoading && payableDue > 0) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1E88E5).withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                            color: const Color(0xFF1E88E5)
+                                .withValues(alpha: 0.25)),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Row(
+                              children: [
+                                const Icon(Icons.arrow_circle_up_outlined,
+                                    color: Color(0xFF1E88E5), size: 15),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    strings.payableDueLabel,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.inter(
+                                      color: const Color(0xFF1E88E5),
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            '₹${payableDue.toStringAsFixed(0)}',
+                            style: GoogleFonts.inter(
+                              color: const Color(0xFF1E88E5),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ],
                       ),
@@ -830,7 +916,7 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Customer Intelligence',
+                            strings.customerIntelligenceTitle,
                             style: GoogleFonts.inter(
                               fontWeight: FontWeight.w600,
                               fontSize: 15,
@@ -838,7 +924,7 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                             ),
                           ),
                           Text(
-                            'Combined health score across all work',
+                            strings.combinedHealthSub,
                             style: GoogleFonts.inter(
                               fontSize: 12,
                               color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
@@ -865,10 +951,10 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                       ? Center(
                           child: Text(
                             _selectedSegment == LedgerSegment.grainTrade
-                                ? 'No grain trading entries yet.'
+                                ? strings.noGrainEntries
                                 : _selectedSegment == LedgerSegment.cleaningWork
-                                    ? 'No cleaning work entries yet.'
-                                    : 'No transactions found.',
+                                    ? strings.noCleaningEntries
+                                    : strings.noTransactionsFound,
                             style: GoogleFonts.inter(
                               color: theme.colorScheme.onSurface
                                   .withValues(alpha: 0.45),
@@ -881,8 +967,9 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                               const SizedBox(height: 10),
                           itemBuilder: (context, index) {
                             final t = visible[index];
-                            final modeColor =
-                                t.mode == TransactionMode.grainTrade
+                            final modeColor = t.isPurchase
+                                ? const Color(0xFF1E88E5)
+                                : t.mode == TransactionMode.grainTrade
                                     ? kPrimary
                                     : kSuccessGreen;
                             final outstanding =
@@ -890,6 +977,9 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                                         t.outstandingAmount! > 0
                                     ? t.outstandingAmount!
                                     : null;
+                            final opLabel = t.tradeDirection != null
+                                ? '${strings.modeLabel(t.mode)} · ${strings.tradeDirectionLabel(t.tradeDirection!)}'
+                                : strings.modeLabel(t.mode);
                             return GestureDetector(
                               onTap: () async {
                                 final result = await Navigator.pushNamed(
@@ -920,7 +1010,7 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            t.mode.label,
+                                            opLabel,
                                             style: GoogleFonts.inter(
                                               color: modeColor,
                                               fontWeight: FontWeight.w700,
@@ -953,20 +1043,26 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                                           CrossAxisAlignment.end,
                                       children: [
                                         Text(
-                                          '₹${t.totalAmount.toStringAsFixed(0)}',
+                                          '${t.isPurchase ? '-' : ''}₹${t.totalAmount.toStringAsFixed(0)}',
                                           style: GoogleFonts.inter(
                                             fontWeight: FontWeight.w700,
                                             fontSize: 15,
-                                            color: theme.colorScheme.onSurface,
+                                            color: t.isPurchase
+                                                ? const Color(0xFF1E88E5)
+                                                : theme.colorScheme.onSurface,
                                           ),
                                         ),
                                         if (outstanding != null)
                                           Text(
-                                            '₹${outstanding.toStringAsFixed(0)} due',
+                                            t.isPurchase
+                                                ? '${strings.payableDueShortLabel}: ₹${outstanding.toStringAsFixed(0)}'
+                                                : '₹${outstanding.toStringAsFixed(0)} ${strings.balanceDueLabel}',
                                             style: GoogleFonts.inter(
                                               fontSize: 11,
                                               fontWeight: FontWeight.w600,
-                                              color: kDangerRed,
+                                              color: t.isPurchase
+                                                  ? const Color(0xFF1E88E5)
+                                                  : kDangerRed,
                                             ),
                                           ),
                                       ],
@@ -1047,6 +1143,7 @@ class _EditPartyContactDialogState extends State<EditPartyContactDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = AppStrings.of(context);
     return Dialog(
       backgroundColor: Colors.transparent,
       child: Container(
@@ -1067,7 +1164,7 @@ class _EditPartyContactDialogState extends State<EditPartyContactDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Contact & Notes — ${widget.party.name}',
+                      '${strings.editContactDetails} — ${widget.party.name}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.inter(
@@ -1094,20 +1191,20 @@ class _EditPartyContactDialogState extends State<EditPartyContactDialog> {
                 controller: _phoneCtrl,
                 keyboardType: TextInputType.phone,
                 textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  labelText: 'Phone Number',
+                decoration: InputDecoration(
+                  labelText: strings.phoneNumberLabel,
                   hintText: 'e.g. 9876543210',
-                  prefixIcon: Icon(Icons.phone_outlined, color: kPrimary),
+                  prefixIcon: const Icon(Icons.phone_outlined, color: kPrimary),
                 ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: _addressCtrl,
                 textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  labelText: 'Village / Mandi Address',
+                decoration: InputDecoration(
+                  labelText: strings.addressLabel,
                   hintText: 'e.g. Village Rampur, Tehsil...',
-                  prefixIcon: Icon(Icons.location_on_outlined, color: kPrimary),
+                  prefixIcon: const Icon(Icons.location_on_outlined, color: kPrimary),
                 ),
               ),
               const SizedBox(height: 12),
@@ -1115,10 +1212,10 @@ class _EditPartyContactDialogState extends State<EditPartyContactDialog> {
                 controller: _notesCtrl,
                 maxLines: 2,
                 textInputAction: TextInputAction.done,
-                decoration: const InputDecoration(
-                  labelText: 'Notes',
+                decoration: InputDecoration(
+                  labelText: strings.notesLabel,
                   hintText: 'Optional account notes...',
-                  prefixIcon: Icon(Icons.note_outlined, color: kPrimary),
+                  prefixIcon: const Icon(Icons.note_outlined, color: kPrimary),
                 ),
               ),
               const SizedBox(height: 18),
@@ -1143,7 +1240,7 @@ class _EditPartyContactDialogState extends State<EditPartyContactDialog> {
                           ),
                         )
                       : Text(
-                          'Save Details',
+                          strings.saveDetailsBtn,
                           style: GoogleFonts.inter(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
@@ -1230,19 +1327,19 @@ class _LedgerSegmentBar extends StatelessWidget {
         children: [
           buildTab(
             segment: LedgerSegment.all,
-            label: 'All',
+            label: AppStrings.of(context).allSegment,
             count: allCount,
             accent: kPrimaryDeep,
           ),
           buildTab(
             segment: LedgerSegment.grainTrade,
-            label: 'Grain Trade',
+            label: AppStrings.of(context).grainTradeShort,
             count: grainCount,
             accent: kPrimary,
           ),
           buildTab(
             segment: LedgerSegment.cleaningWork,
-            label: 'Cleaning',
+            label: AppStrings.of(context).cleaningShort,
             count: cleaningCount,
             accent: kSuccessGreen,
           ),

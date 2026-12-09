@@ -8,7 +8,7 @@
 [![Dart](https://img.shields.io/badge/Dart-%3E%3D3.2.3-0175C2?logo=dart&logoColor=white)](https://dart.dev)
 [![Storage](https://img.shields.io/badge/Database-Per--User%20SQLite%20(v12)-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org)
 [![Cloud Sync](https://img.shields.io/badge/Sync-Offline--First%20Firebase-FFCA28?logo=firebase&logoColor=black)](https://firebase.google.com)
-[![Tests](https://img.shields.io/badge/Tests-19%20Passing-3DAA6D)](#quality--testing)
+[![Tests](https://img.shields.io/badge/Tests-21%20Passing-3DAA6D)](#quality--testing)
 [![License: MIT](https://img.shields.io/badge/License-MIT-DB944B.svg)](LICENSE)
 
 *Built for wholesale grain merchants, mandi traders, and agricultural cleaning & packaging operators—engineered with strict multi-account isolation, WhatsApp-style offline-first cloud sync, immutable payment ledgers, and live harvest analytics.*
@@ -87,7 +87,7 @@ agrivault/
 │   ├── widgets/                         # AgriCard, GrainRefreshLoader, PaymentUpdateDialog, ShimmerCard
 │   └── main.dart                        # Application entry point & route wiring
 ├── test/
-│   └── widget_test.dart                 # Unit & widget test suite (19 passing tests)
+│   └── widget_test.dart                 # Unit & widget test suite (21 passing tests)
 ├── CHANGELOG.md                         # Release notes & version milestones
 ├── CONTRIBUTING.md                      # Development & contribution guidelines
 ├── LICENSE                              # MIT License
@@ -133,7 +133,7 @@ See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for Firebase Storage security rul
 ## Quality & Testing
 
 - **Static Analysis**: `flutter analyze --no-pub` — **0 issues**
-- **Automated Tests**: `flutter test --no-pub` — **19/19 passing**, covering:
+- **Automated Tests**: `flutter test --no-pub` — **21/21 passing**, covering:
   - Model serialization (`Transaction`, `TradeDirection`, `Party` service capability flags)
   - `GrainRefreshLoader` & `GrainRefreshOverlay` animation rendering
   - `CustomerIntelligenceService` status reason & risk factor logic

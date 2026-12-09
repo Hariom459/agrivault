@@ -152,23 +152,30 @@ class StyledDivider extends StatelessWidget {
 /// Total amount row with amber value and animated count-up.
 class StyledTotalRow extends StatelessWidget {
   final double amount;
-  const StyledTotalRow({super.key, required this.amount});
+  final String label;
+  const StyledTotalRow({
+    super.key,
+    required this.amount,
+    this.label = 'TOTAL AMOUNT',
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Row(
       children: [
-        Text(
-          'TOTAL AMOUNT',
-          style: GoogleFonts.inter(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.6,
-            color: theme.colorScheme.onSurface.withValues(alpha: 0.50),
+        Expanded(
+          child: Text(
+            label,
+            style: GoogleFonts.inter(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.6,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.50),
+            ),
           ),
         ),
-        const Spacer(),
+        const SizedBox(width: 8),
         TweenAnimationBuilder<double>(
           tween: Tween<double>(begin: 0, end: amount),
           duration: const Duration(milliseconds: 350),

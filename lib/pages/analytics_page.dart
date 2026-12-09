@@ -1,6 +1,7 @@
 import 'package:agrivault/models/transaction_model.dart';
 import 'package:agrivault/services/database_helper.dart';
 import 'package:agrivault/utils/app_constants.dart';
+import 'package:agrivault/utils/app_strings.dart';
 import 'package:agrivault/widgets/agri_card.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
@@ -42,8 +43,15 @@ class _AnalyticsPageState extends State<AnalyticsPage>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final grainTotal = _sumForMode(TransactionMode.grainTrade);
+    final strings = AppStrings.of(context);
+    final grainSalesTotal = _transactions
+        .where((t) => t.mode == TransactionMode.grainTrade && !t.isPurchase)
+        .fold<double>(0, (sum, t) => sum + t.totalAmount);
+    final grainPurchaseTotal = _transactions
+        .where((t) => t.isPurchase)
+        .fold<double>(0, (sum, t) => sum + t.totalAmount);
     final serviceTotal = _sumForMode(TransactionMode.cleaningPackaging);
+    final netBalance = (grainSalesTotal + serviceTotal) - grainPurchaseTotal;
     final forecast = _forecastNextMonth();
 
     return Scaffold(
@@ -51,7 +59,7 @@ class _AnalyticsPageState extends State<AnalyticsPage>
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: const Text('Business View'),
+        title: Text(strings.businessViewTitle),
         iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
       ),
       body: _isLoading
@@ -67,9 +75,9 @@ class _AnalyticsPageState extends State<AnalyticsPage>
                     children: [
                       Expanded(
                         child: _AnimatedSummaryTile(
-                          label: 'Grain Trade',
-                          icon: Icons.grain_rounded,
-                          targetValue: grainTotal,
+                          label: strings.grainSalesTile,
+                          icon: Icons.arrow_upward_rounded,
+                          targetValue: grainSalesTotal,
                           animate: _entranceComplete,
                           gradientColors: [
                             kPrimary.withValues(alpha: 0.14),
@@ -80,7 +88,25 @@ class _AnalyticsPageState extends State<AnalyticsPage>
                       const SizedBox(width: 12),
                       Expanded(
                         child: _AnimatedSummaryTile(
-                          label: 'Cleaning Work',
+                          label: strings.grainPurchasesTile,
+                          icon: Icons.arrow_downward_rounded,
+                          targetValue: grainPurchaseTotal,
+                          animate: _entranceComplete,
+                          gradientColors: [
+                            const Color(0xFF1E88E5).withValues(alpha: 0.14),
+                            const Color(0xFF1E88E5).withValues(alpha: 0.02),
+                          ],
+                          valueColor: const Color(0xFF1E88E5),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _AnimatedSummaryTile(
+                          label: strings.cleaningWorkTile,
                           icon: Icons.inventory_2_outlined,
                           targetValue: serviceTotal,
                           animate: _entranceComplete,
@@ -89,6 +115,22 @@ class _AnalyticsPageState extends State<AnalyticsPage>
                             kSuccessGreen.withValues(alpha: 0.02),
                           ],
                           valueColor: kSuccessGreen,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _AnimatedSummaryTile(
+                          label: strings.netTradeBalanceTile,
+                          icon: Icons.balance_rounded,
+                          targetValue: netBalance,
+                          animate: _entranceComplete,
+                          gradientColors: [
+                            (netBalance >= 0 ? kSuccessGreen : kDangerRed)
+                                .withValues(alpha: 0.12),
+                            (netBalance >= 0 ? kSuccessGreen : kDangerRed)
+                                .withValues(alpha: 0.02),
+                          ],
+                          valueColor: netBalance >= 0 ? kSuccessGreen : kDangerRed,
                         ),
                       ),
                     ],
@@ -117,7 +159,7 @@ class _AnalyticsPageState extends State<AnalyticsPage>
                                   MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
-                                  'Monthly Revenue',
+                                  strings.monthlyCashFlowTitle,
                                   style: GoogleFonts.inter(
                                     color: kPrimary,
                                     fontSize: 13,
@@ -125,7 +167,7 @@ class _AnalyticsPageState extends State<AnalyticsPage>
                                   ),
                                 ),
                                 Text(
-                                  'in ₹1,000',
+                                  strings.inThousands,
                                   style: GoogleFonts.inter(
                                     color: Theme.of(context)
                                         .colorScheme
@@ -276,7 +318,7 @@ class _AnalyticsPageState extends State<AnalyticsPage>
                                 const _PulsingDot(),
                                 const SizedBox(width: 7),
                                 Text(
-                                  'Next Month Estimate',
+                                  strings.nextMonthEstimateTitle,
                                   style: GoogleFonts.inter(
                                     color: kPrimary,
                                     fontWeight: FontWeight.w700,
@@ -303,7 +345,7 @@ class _AnalyticsPageState extends State<AnalyticsPage>
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'Based on recent monthly averages. This is a business estimate.',
+                              strings.forecastDisclaimer,
                               style: GoogleFonts.inter(
                                 color: Theme.of(context)
                                     .colorScheme
@@ -347,7 +389,7 @@ class _AnalyticsPageState extends State<AnalyticsPage>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Top Grains by Revenue',
+            AppStrings.of(context).topGrainsTitle,
             style: GoogleFonts.inter(
               color: kPrimary,
               fontSize: 13,
@@ -357,7 +399,7 @@ class _AnalyticsPageState extends State<AnalyticsPage>
           const SizedBox(height: 14),
           if (top.isEmpty)
             Text(
-              'No grain transactions recorded yet.',
+              AppStrings.of(context).noGrainTxYet,
               style: GoogleFonts.inter(
                 fontSize: 13,
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
@@ -445,6 +487,7 @@ class _AnalyticsPageState extends State<AnalyticsPage>
       keys.add(key);
     }
     for (final t in _transactions) {
+      if (t.isPurchase) continue;
       final key = '${t.date.year}-${t.date.month}';
       if (monthlyTotals.containsKey(key)) {
         monthlyTotals[key] = monthlyTotals[key]! + t.totalAmount;
@@ -477,6 +520,7 @@ class _AnalyticsPageState extends State<AnalyticsPage>
     // _transactions is ordered newest-first (date DESC), so keys preserve
     // most-recent-month-first order.
     for (final t in _transactions) {
+      if (t.isPurchase) continue;
       final key = '${t.date.year}-${t.date.month}';
       monthlyTotals[key] = (monthlyTotals[key] ?? 0) + t.totalAmount;
     }

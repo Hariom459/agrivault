@@ -219,6 +219,7 @@ class _HistoryPageState extends State<HistoryPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = AppStrings.of(context);
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -238,7 +239,7 @@ class _HistoryPageState extends State<HistoryPage> {
                     else
                       const SizedBox(width: 40),
                     Text(
-                      AppStrings.of(context).historyTitle,
+                      strings.historyTitle,
                       style: GoogleFonts.inter(
                           fontSize: 22,
                           fontWeight: FontWeight.w700,
@@ -268,7 +269,7 @@ class _HistoryPageState extends State<HistoryPage> {
                             color: theme.colorScheme.onSurface,
                             fontSize: 14.5),
                         decoration: InputDecoration(
-                          hintText: 'Search customer records...',
+                          hintText: strings.searchRecordsHint,
                           hintStyle: GoogleFonts.inter(
                             color: theme.colorScheme.onSurface
                                 .withValues(alpha: 0.38),
@@ -367,7 +368,7 @@ class _HistoryPageState extends State<HistoryPage> {
                             children: [
                               if (_filters.mode != null)
                                 InputChip(
-                                  label: Text(_filters.mode!.label),
+                                  label: Text(strings.modeLabel(_filters.mode!)),
                                   onDeleted: () {
                                     setState(() {
                                       _filters = _filters.copyWith(
@@ -383,7 +384,7 @@ class _HistoryPageState extends State<HistoryPage> {
                               if (_filters.tradeDirection != null)
                                 InputChip(
                                   label: Text(
-                                      'Grain ${_filters.tradeDirection!.label}'),
+                                      '${strings.grainTradeShort} · ${strings.tradeDirectionLabel(_filters.tradeDirection!)}'),
                                   onDeleted: () {
                                     setState(() {
                                       _filters = _filters.copyWith(
@@ -405,7 +406,8 @@ class _HistoryPageState extends State<HistoryPage> {
                                 ),
                               if (_filters.paymentStatus != null)
                                 InputChip(
-                                  label: Text(_filters.paymentStatus!.label),
+                                  label: Text(strings.paymentStatusLabel(
+                                      _filters.paymentStatus!)),
                                   onDeleted: () {
                                     setState(() {
                                       _filters = _filters.copyWith(
@@ -432,7 +434,7 @@ class _HistoryPageState extends State<HistoryPage> {
                                 ),
                               ActionChip(
                                 avatar: const Icon(Icons.clear, size: 14),
-                                label: const Text('Clear Filters'),
+                                label: Text(strings.clearFilters),
                                 onPressed: _clearFilters,
                               ),
                             ],
@@ -460,7 +462,7 @@ class _HistoryPageState extends State<HistoryPage> {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
                         child: Text(
-                          'Transactions',
+                          strings.entries,
                           style: GoogleFonts.inter(
                               color: kPrimary,
                               fontSize: 14,
@@ -485,7 +487,7 @@ class _HistoryPageState extends State<HistoryPage> {
                                                 .withValues(alpha: 0.28)),
                                         const SizedBox(height: 10),
                                         Text(
-                                          'No records found',
+                                          strings.noMatchingRecords,
                                           style: GoogleFonts.inter(
                                               fontSize: 15,
                                               fontWeight: FontWeight.w600,
@@ -547,19 +549,18 @@ class HistoryCard extends StatelessWidget {
   });
 
   void _confirmDelete(BuildContext context) {
+    final strings = AppStrings.of(context);
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete transaction?'),
-        content:
-            const Text('This action cannot be undone.'),
+        title: Text(strings.deleteTxTitle),
+        content: Text(strings.deleteTxMessage),
         actions: [
           TextButton(
-              child: const Text('Cancel'),
+              child: Text(strings.cancel),
               onPressed: () => Navigator.of(ctx).pop()),
           TextButton(
-            child: Text('Delete',
-                style: TextStyle(color: kDangerRed)),
+            child: Text(strings.delete, style: TextStyle(color: kDangerRed)),
             onPressed: () {
               onDelete();
               Navigator.of(ctx).pop();
@@ -570,10 +571,12 @@ class HistoryCard extends StatelessWidget {
     );
   }
 
-  Color get _modeColor =>
-      transaction.mode == TransactionMode.grainTrade
-          ? kPrimary
-          : kSuccessGreen;
+  Color get _modeColor {
+    if (transaction.isPurchase) return const Color(0xFF1E88E5);
+    return transaction.mode == TransactionMode.grainTrade
+        ? kPrimary
+        : kSuccessGreen;
+  }
 
   /// Returns chip color for payment status.
   /// Returns null for legacy records (paymentStatus == null) — no chip shown.
@@ -590,16 +593,16 @@ class HistoryCard extends StatelessWidget {
     }
   }
 
-  String? get _paymentLabel {
+  String? _localizedPaymentLabel(AppStrings strings) {
     switch (transaction.paymentStatus) {
       case PaymentStatus.paid:
-        return '✓ Paid';
+        return '✓ ${strings.paymentStatusLabel(PaymentStatus.paid)}';
       case PaymentStatus.pending:
-        return '⏳ Pending';
+        return '⏳ ${strings.paymentStatusLabel(PaymentStatus.pending)}';
       case PaymentStatus.partiallyPaid:
-        return '◑ Partial';
+        return '◑ ${strings.paymentStatusLabel(PaymentStatus.partiallyPaid)}';
       case null:
-        return null; // Legacy record — no chip
+        return null;
     }
   }
 
@@ -607,6 +610,8 @@ class HistoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final strings = AppStrings.of(context);
+    final paymentLabel = _localizedPaymentLabel(strings);
 
     return GestureDetector(
       onTap: () async {
@@ -652,8 +657,8 @@ class HistoryCard extends StatelessWidget {
                         ),
                         child: Text(
                           transaction.tradeDirection != null
-                              ? '${transaction.mode.label} · ${transaction.tradeDirection!.label}'
-                              : transaction.mode.label,
+                              ? '${strings.modeLabel(transaction.mode)} · ${strings.tradeDirectionLabel(transaction.tradeDirection!)}'
+                              : strings.modeLabel(transaction.mode),
                           style: GoogleFonts.inter(
                               color: _modeColor,
                               fontSize: 10,
@@ -675,7 +680,7 @@ class HistoryCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   // Payment status chip — only shown for new records (non-null)
-                  if (_paymentChipColor != null && _paymentLabel != null)
+                  if (_paymentChipColor != null && paymentLabel != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 3),
                       child: Container(
@@ -686,7 +691,7 @@ class HistoryCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
-                          _paymentLabel!,
+                          paymentLabel,
                           style: GoogleFonts.inter(
                             color: _paymentChipColor,
                             fontSize: 10,
@@ -723,11 +728,13 @@ class HistoryCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '₹${transaction.totalAmount.toStringAsFixed(0)}',
+                  '${transaction.isPurchase ? '-' : ''}₹${transaction.totalAmount.toStringAsFixed(0)}',
                   style: GoogleFonts.inter(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: kPrimary),
+                      color: transaction.isPurchase
+                          ? const Color(0xFF1E88E5)
+                          : kPrimary),
                 ),
                 // Outstanding badge for partial/pending
                 if (transaction.outstandingAmount != null &&
@@ -917,6 +924,7 @@ class _FilterDialogState extends State<FilterDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = AppStrings.of(context);
     final showDirectionFilter =
         _mode == null || _mode == TransactionMode.grainTrade;
     final grainOptions = ['All Grains', ...widget.availableGrains];
@@ -944,7 +952,7 @@ class _FilterDialogState extends State<FilterDialog> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'Filter Transactions',
+                    strings.filterTitle,
                     style: GoogleFonts.inter(
                       color: kPrimary,
                       fontSize: 15.5,
@@ -961,7 +969,7 @@ class _FilterDialogState extends State<FilterDialog> {
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
                         child: Text(
-                          'Reset',
+                          strings.reset,
                           style: GoogleFonts.inter(
                             color: kPrimary,
                             fontSize: 12.5,
@@ -985,25 +993,25 @@ class _FilterDialogState extends State<FilterDialog> {
               const SizedBox(height: 14),
 
               // ── Work Type ─────────────────────────────────
-              _sectionLabel('Work Type'),
+              _sectionLabel(strings.filterWorkType),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
                   _chip(
-                    label: 'All',
+                    label: strings.all,
                     selected: _mode == null,
                     onTap: () => setState(() => _mode = null),
                   ),
                   _chip(
-                    label: 'Grain Trade',
+                    label: strings.grainTradeTitle,
                     selected: _mode == TransactionMode.grainTrade,
                     onTap: () =>
                         setState(() => _mode = TransactionMode.grainTrade),
                   ),
                   _chip(
-                    label: 'Cleaning Work',
+                    label: strings.cleaningWorkTitle,
                     selected: _mode == TransactionMode.cleaningPackaging,
                     accent: kSuccessGreen,
                     onTap: () => setState(() {
@@ -1017,19 +1025,19 @@ class _FilterDialogState extends State<FilterDialog> {
               // ── Grain Purchase / Sale ─────────────────────
               if (showDirectionFilter) ...[
                 const SizedBox(height: 14),
-                _sectionLabel('Grain Trade Type'),
+                _sectionLabel(strings.filterTradeDirection),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   children: [
                     _chip(
-                      label: 'All',
+                      label: strings.all,
                       selected: _tradeDirection == null,
                       onTap: () => setState(() => _tradeDirection = null),
                     ),
                     _chip(
-                      label: 'Grain Sale',
+                      label: strings.grainSalesTile,
                       selected: _tradeDirection == TradeDirection.sale,
                       accent: kSuccessGreen,
                       onTap: () => setState(() {
@@ -1038,8 +1046,9 @@ class _FilterDialogState extends State<FilterDialog> {
                       }),
                     ),
                     _chip(
-                      label: 'Grain Purchase',
+                      label: strings.grainPurchasesTile,
                       selected: _tradeDirection == TradeDirection.purchase,
+                      accent: const Color(0xFF1E88E5),
                       onTap: () => setState(() {
                         _tradeDirection = TradeDirection.purchase;
                         _mode = TransactionMode.grainTrade;
@@ -1052,7 +1061,7 @@ class _FilterDialogState extends State<FilterDialog> {
               const SizedBox(height: 14),
 
               // ── Grain Type ────────────────────────────────
-              _sectionLabel('Grain Type'),
+              _sectionLabel(strings.filterGrainType),
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1071,7 +1080,12 @@ class _FilterDialogState extends State<FilterDialog> {
                       fontSize: 13.5,
                     ),
                     items: grainOptions
-                        .map((g) => DropdownMenuItem(value: g, child: Text(g)))
+                        .map((g) => DropdownMenuItem(
+                              value: g,
+                              child: Text(
+                                g == 'All Grains' ? strings.allGrains : g,
+                              ),
+                            ))
                         .toList(),
                     onChanged: (val) {
                       setState(() {
@@ -1086,33 +1100,34 @@ class _FilterDialogState extends State<FilterDialog> {
               const SizedBox(height: 14),
 
               // ── Payment Status ────────────────────────────
-              _sectionLabel('Payment Status'),
+              _sectionLabel(strings.filterPaymentStatus),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
                   _chip(
-                    label: 'All',
+                    label: strings.all,
                     selected: _paymentStatus == null,
                     onTap: () => setState(() => _paymentStatus = null),
                   ),
                   _chip(
-                    label: 'Paid',
+                    label: strings.paymentStatusLabel(PaymentStatus.paid),
                     selected: _paymentStatus == PaymentStatus.paid,
                     accent: kSuccessGreen,
                     onTap: () =>
                         setState(() => _paymentStatus = PaymentStatus.paid),
                   ),
                   _chip(
-                    label: 'Pending',
+                    label: strings.paymentStatusLabel(PaymentStatus.pending),
                     selected: _paymentStatus == PaymentStatus.pending,
                     accent: const Color(0xFFF59E0B),
                     onTap: () =>
                         setState(() => _paymentStatus = PaymentStatus.pending),
                   ),
                   _chip(
-                    label: 'Partial',
+                    label:
+                        strings.paymentStatusLabel(PaymentStatus.partiallyPaid),
                     selected: _paymentStatus == PaymentStatus.partiallyPaid,
                     accent: const Color(0xFFE65100),
                     onTap: () => setState(
@@ -1126,12 +1141,12 @@ class _FilterDialogState extends State<FilterDialog> {
                 children: [
                   Expanded(
                     child: _buildDateField(
-                        'From Date', _fromController, () => _pickDate(true)),
+                        strings.startDate, _fromController, () => _pickDate(true)),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: _buildDateField(
-                        'Till Date', _toController, () => _pickDate(false)),
+                        strings.endDate, _toController, () => _pickDate(false)),
                   ),
                 ],
               ),
@@ -1164,7 +1179,7 @@ class _FilterDialogState extends State<FilterDialog> {
                     height: 46,
                     child: Center(
                       child: Text(
-                        'Apply Filter',
+                        strings.applyFilters,
                         style: GoogleFonts.inter(
                             color: Colors.white,
                             fontSize: 15,

@@ -116,12 +116,36 @@ class _HomePageState extends State<HomePage>
     await _loadAllData(showRefreshLoader: result == true);
   }
 
-  // ── Computed stats ──────────────────────────────────────
-  double get _totalRevenue =>
-      _transactions.fold(0.0, (sum, t) => sum + t.totalAmount);
+  // ── Computed stats (Sales & Work Inflows vs Grain Purchases Outflows) ──
+  double get _totalRevenue => _transactions
+      .where((t) => t.isSaleOrService)
+      .fold(0.0, (sum, t) => sum + t.totalAmount);
 
-  double get _totalOutstanding =>
-      _transactions.fold(0.0, (sum, t) => sum + (t.outstandingAmount ?? 0));
+  double get _totalPurchases => _transactions
+      .where((t) => t.isPurchase)
+      .fold(0.0, (sum, t) => sum + t.totalAmount);
+
+  double get _receivableOutstanding => _transactions
+      .where((t) => t.isSaleOrService)
+      .fold(0.0, (sum, t) => sum + (t.outstandingAmount ?? 0));
+
+  int get _receivableCount => _transactions
+      .where((t) =>
+          t.isSaleOrService &&
+          (t.paymentStatus == PaymentStatus.pending ||
+              t.paymentStatus == PaymentStatus.partiallyPaid))
+      .length;
+
+  double get _payableOutstanding => _transactions
+      .where((t) => t.isPurchase)
+      .fold(0.0, (sum, t) => sum + (t.outstandingAmount ?? 0));
+
+  int get _payableCount => _transactions
+      .where((t) =>
+          t.isPurchase &&
+          (t.paymentStatus == PaymentStatus.pending ||
+              t.paymentStatus == PaymentStatus.partiallyPaid))
+      .length;
 
   int get _thisMonthCount {
     final now = DateTime.now();
@@ -133,7 +157,20 @@ class _HomePageState extends State<HomePage>
   double get _thisMonthRevenue {
     final now = DateTime.now();
     return _transactions
-        .where((t) => t.date.year == now.year && t.date.month == now.month)
+        .where((t) =>
+            t.isSaleOrService &&
+            t.date.year == now.year &&
+            t.date.month == now.month)
+        .fold(0.0, (sum, t) => sum + t.totalAmount);
+  }
+
+  double get _thisMonthPurchases {
+    final now = DateTime.now();
+    return _transactions
+        .where((t) =>
+            t.isPurchase &&
+            t.date.year == now.year &&
+            t.date.month == now.month)
         .fold(0.0, (sum, t) => sum + t.totalAmount);
   }
 
@@ -223,11 +260,11 @@ class _HomePageState extends State<HomePage>
             child: SettingsList(
               sections: [
                 SettingsSection(
-                  title: const Text('General'),
+                  title: Text(strings.drawerGeneral),
                   tiles: <SettingsTile>[
                     SettingsTile.navigation(
                       leading: _drawerIcon(Icons.people_alt_outlined),
-                      title: const Text('People Ledger'),
+                      title: Text(strings.peopleLedgerTitle),
                       onPressed: (ctx) async {
                         await Navigator.pushNamed(ctx, '/parties');
                         if (mounted) await _loadAllData();
@@ -235,14 +272,14 @@ class _HomePageState extends State<HomePage>
                     ),
                     SettingsTile.navigation(
                       leading: _drawerIcon(Icons.bar_chart_rounded),
-                      title: const Text('Business Charts'),
+                      title: Text(strings.businessCharts),
                       onPressed: (ctx) {
                         Navigator.pushNamed(ctx, '/analytics');
                       },
                     ),
                     SettingsTile.navigation(
                       leading: _drawerIcon(Icons.backup_outlined),
-                      title: const Text('Backup & Restore'),
+                      title: Text(strings.backupRestore),
                       onPressed: (ctx) async {
                         await Navigator.pushNamed(ctx, '/backup');
                         if (mounted) {
@@ -253,7 +290,7 @@ class _HomePageState extends State<HomePage>
                     ),
                     SettingsTile.navigation(
                       leading: _drawerIcon(Icons.file_download_outlined),
-                      title: const Text('Export Data'),
+                      title: Text(strings.exportData),
                       onPressed: (context) {
                         Navigator.pushNamed(context, '/export');
                       },
@@ -278,7 +315,7 @@ class _HomePageState extends State<HomePage>
                     ),
                     SettingsTile.navigation(
                       leading: _drawerIcon(Icons.query_stats_rounded),
-                      title: const Text('Market Insights'),
+                      title: Text(strings.marketInsightsTitle),
                       onPressed: (context) {
                         Navigator.pushNamed(context, '/market_insights');
                       },
@@ -286,25 +323,25 @@ class _HomePageState extends State<HomePage>
                   ],
                 ),
                 SettingsSection(
-                  title: const Text('About'),
+                  title: Text(strings.drawerAbout),
                   tiles: <SettingsTile>[
                     SettingsTile.navigation(
                       leading: _drawerIcon(Icons.info_outline),
-                      title: const Text('About AgriVault'),
+                      title: Text(strings.aboutAgrivault),
                       onPressed: (context) {
                         Navigator.pushNamed(context, '/about');
                       },
                     ),
                     SettingsTile.navigation(
                       leading: _drawerIcon(Icons.privacy_tip_outlined),
-                      title: const Text('Terms & Privacy'),
+                      title: Text(strings.termsPrivacy),
                       onPressed: (context) {
                         Navigator.pushNamed(context, '/terms');
                       },
                     ),
                     SettingsTile.navigation(
                       leading: _drawerIcon(Icons.code_rounded),
-                      title: const Text('Technology Used'),
+                      title: Text(strings.technologyUsed),
                       onPressed: (context) {
                         Navigator.pushNamed(context, '/tech');
                       },
@@ -312,12 +349,12 @@ class _HomePageState extends State<HomePage>
                   ],
                 ),
                 SettingsSection(
-                  title: const Text('Account'),
+                  title: Text(strings.drawerAccount),
                   tiles: <SettingsTile>[
                     SettingsTile.navigation(
                       leading: _drawerIcon(Icons.logout, danger: true),
                       title: Text(
-                        'Sign Out',
+                        strings.signOut,
                         style: GoogleFonts.inter(
                           color: kDangerRed.withValues(alpha: 0.85),
                         ),
@@ -326,17 +363,16 @@ class _HomePageState extends State<HomePage>
                         final confirmed = await showDialog<bool>(
                           context: ctx,
                           builder: (dialogCtx) => AlertDialog(
-                            title: const Text('Sign out?'),
-                            content: const Text(
-                                'You will be returned to the login screen.'),
+                            title: Text(strings.signOutTitle),
+                            content: Text(strings.signOutMessage),
                             actions: [
                               TextButton(
-                                child: const Text('Cancel'),
+                                child: Text(strings.cancel),
                                 onPressed: () =>
                                     Navigator.of(dialogCtx).pop(false),
                               ),
                               TextButton(
-                                child: Text('Sign out',
+                                child: Text(strings.signOut,
                                     style: TextStyle(color: kDangerRed)),
                                 onPressed: () =>
                                     Navigator.of(dialogCtx).pop(true),
@@ -530,7 +566,7 @@ class _HomePageState extends State<HomePage>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Hello, $displayName 👋',
+                      strings.helloGreeting(displayName),
                       style: GoogleFonts.inter(
                           fontSize: 26,
                           fontWeight: FontWeight.w700,
@@ -581,7 +617,6 @@ class _HomePageState extends State<HomePage>
                     ),
                     child: Column(
                       children: [
-                        // Divider between greeting meta and stats
                         Row(
                           children: [
                             Expanded(
@@ -592,7 +627,9 @@ class _HomePageState extends State<HomePage>
                                     : '₹${_formatAmount(_thisMonthRevenue)}',
                                 sub: _isLoading
                                     ? ''
-                                    : '$_thisMonthCount entries',
+                                    : _thisMonthPurchases > 0
+                                        ? '${strings.boughtSummary(_formatAmount(_thisMonthPurchases))} · ${strings.entriesCount(_thisMonthCount)}'
+                                        : strings.entriesCount(_thisMonthCount),
                               ),
                             ),
                             Container(
@@ -606,72 +643,66 @@ class _HomePageState extends State<HomePage>
                                 value: _isLoading
                                     ? '—'
                                     : '₹${_formatAmount(_totalRevenue)}',
-                                sub: strings.sinceDayOne,
+                                sub: _totalPurchases > 0
+                                    ? '${strings.purchasesLabel}: ₹${_formatAmount(_totalPurchases)}'
+                                    : strings.sinceDayOne,
                                 alignRight: true,
                               ),
                             ),
                           ],
                         ),
-                        if (!_isLoading && _totalOutstanding > 0) ...[
-                          const SizedBox(height: 12),
-                          GestureDetector(
-                            onTap: () async {
-                              await OutstandingPaymentsSheet.show(
-                                context,
-                                onPaymentUpdated: () {
-                                  widget.onDataMutated?.call();
-                                  _loadAllData(showRefreshLoader: true);
-                                },
-                              );
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: kDangerRed.withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                    color: kDangerRed.withValues(alpha: 0.22)),
-                              ),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Row(
-                                    children: [
-                                      const Icon(
-                                          Icons.account_balance_wallet_outlined,
-                                          size: 15,
-                                          color: kDangerRed),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        'Outstanding Due ($_pendingCount)',
-                                        style: GoogleFonts.inter(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: kDangerRed,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  Row(
-                                    children: [
-                                      Text(
-                                        '₹${_totalOutstanding.toStringAsFixed(0)}',
-                                        style: GoogleFonts.inter(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: kDangerRed,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      const Icon(Icons.chevron_right_rounded,
-                                          size: 16, color: kDangerRed),
-                                    ],
-                                  ),
-                                ],
-                              ),
+                        if (!_isLoading && _totalPurchases > 0) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 7),
+                            decoration: BoxDecoration(
+                              color: kPrimary.withValues(alpha: 0.07),
+                              borderRadius: BorderRadius.circular(9),
                             ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  '${strings.netLabel} (${strings.totalRevenue} − ${strings.purchasesLabel})',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface
+                                        .withValues(alpha: 0.65),
+                                  ),
+                                ),
+                                Text(
+                                  '${(_totalRevenue - _totalPurchases) < 0 ? '-' : ''}₹${_formatAmount((_totalRevenue - _totalPurchases).abs())}',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: (_totalRevenue - _totalPurchases) >= 0
+                                        ? kSuccessGreen
+                                        : kDangerRed,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        if (!_isLoading && _receivableOutstanding > 0) ...[
+                          const SizedBox(height: 10),
+                          _buildDueBanner(
+                            color: kDangerRed,
+                            label: strings.toReceiveCount(_receivableCount),
+                            amount: _receivableOutstanding,
+                          ),
+                        ],
+                        if (!_isLoading && _payableOutstanding > 0) ...[
+                          const SizedBox(height: 8),
+                          _buildDueBanner(
+                            color: const Color(0xFF1E88E5),
+                            label: strings.toPayCount(_payableCount),
+                            amount: _payableOutstanding,
                           ),
                         ],
                       ],
@@ -815,7 +846,7 @@ class _HomePageState extends State<HomePage>
                                     color: kPrimary.withValues(alpha: 0.3)),
                                 const SizedBox(height: 10),
                                 Text(
-                                  'No transactions yet',
+                                  strings.noTransactionsYet,
                                   style: GoogleFonts.inter(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w600,
@@ -827,7 +858,7 @@ class _HomePageState extends State<HomePage>
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Tap Start New Entry to record your first deal',
+                                  strings.noTransactionsSub,
                                   textAlign: TextAlign.center,
                                   style: GoogleFonts.inter(
                                     fontSize: 12.5,
@@ -878,6 +909,66 @@ class _HomePageState extends State<HomePage>
     ),
           GrainRefreshOverlay(visible: _isRefreshing),
         ],
+      ),
+    );
+  }
+
+  Widget _buildDueBanner({
+    required Color color,
+    required String label,
+    required double amount,
+  }) {
+    return GestureDetector(
+      onTap: () async {
+        await OutstandingPaymentsSheet.show(
+          context,
+          onPaymentUpdated: () {
+            widget.onDataMutated?.call();
+            _loadAllData(showRefreshLoader: true);
+          },
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: color.withValues(alpha: 0.22)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.account_balance_wallet_outlined,
+                    size: 15, color: color),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                Text(
+                  '₹${amount.toStringAsFixed(0)}',
+                  style: GoogleFonts.inter(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: color,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Icon(Icons.chevron_right_rounded, size: 16, color: color),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -998,20 +1089,19 @@ class RecentHistoryCard extends StatelessWidget {
   });
 
   void _confirmDelete(BuildContext context) {
+    final strings = AppStrings.of(context);
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Are you sure?'),
-        content:
-            const Text('Do you want to permanently delete this transaction?'),
+        title: Text(strings.deleteTxTitle),
+        content: Text(strings.deleteTxMessage),
         actions: <Widget>[
           TextButton(
-            child: const Text('Cancel'),
+            child: Text(strings.cancel),
             onPressed: () => Navigator.of(ctx).pop(),
           ),
           TextButton(
-            child:
-                Text('Delete', style: TextStyle(color: kDangerRed)),
+            child: Text(strings.delete, style: TextStyle(color: kDangerRed)),
             onPressed: () {
               onDelete();
               Navigator.of(ctx).pop();
@@ -1022,19 +1112,29 @@ class RecentHistoryCard extends StatelessWidget {
     );
   }
 
-  // Mode-specific chip color
-  Color get _modeColor => transaction.mode == TransactionMode.grainTrade
-      ? kPrimary
-      : kSuccessGreen;
+  // Mode-specific chip color (Purchase uses distinct indigo/blue for Cash Out)
+  Color get _modeColor {
+    if (transaction.isPurchase) return const Color(0xFF1E88E5);
+    return transaction.mode == TransactionMode.grainTrade
+        ? kPrimary
+        : kSuccessGreen;
+  }
 
-  IconData get _modeIcon => transaction.mode == TransactionMode.grainTrade
-      ? Icons.grain_rounded
-      : Icons.inventory_2_outlined;
+  IconData get _modeIcon {
+    if (transaction.isPurchase) return Icons.arrow_downward_rounded;
+    return transaction.mode == TransactionMode.grainTrade
+        ? Icons.grain_rounded
+        : Icons.inventory_2_outlined;
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final strings = AppStrings.of(context);
+    final modeTitle = transaction.tradeDirection != null
+        ? '${strings.modeLabel(transaction.mode)} · ${strings.tradeDirectionLabel(transaction.tradeDirection!)}'
+        : strings.modeLabel(transaction.mode);
 
     return GestureDetector(
       onTap: () async {
@@ -1099,9 +1199,7 @@ class RecentHistoryCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
-                          transaction.tradeDirection != null
-                              ? '${transaction.mode.label} · ${transaction.tradeDirection!.label}'
-                              : transaction.mode.label,
+                          modeTitle,
                           style: GoogleFonts.inter(
                             color: _modeColor,
                             fontSize: 10,
@@ -1133,11 +1231,13 @@ class RecentHistoryCard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '₹${transaction.totalAmount.toStringAsFixed(0)}',
+                  '${transaction.isPurchase ? '-' : ''}₹${transaction.totalAmount.toStringAsFixed(0)}',
                   style: GoogleFonts.inter(
                       fontWeight: FontWeight.w700,
                       fontSize: 14,
-                      color: kPrimary),
+                      color: transaction.isPurchase
+                          ? const Color(0xFF1E88E5)
+                          : kPrimary),
                 ),
                 const SizedBox(height: 2),
                 GestureDetector(
@@ -1167,20 +1267,17 @@ class _RecentPaymentChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
     final Color color;
-    final String text;
     switch (status) {
       case PaymentStatus.paid:
         color = kSuccessGreen;
-        text = 'Paid';
         break;
       case PaymentStatus.pending:
         color = const Color(0xFFF59E0B);
-        text = 'Pending';
         break;
       case PaymentStatus.partiallyPaid:
         color = const Color(0xFFE65100);
-        text = 'Partial';
         break;
     }
     return Container(
@@ -1190,7 +1287,7 @@ class _RecentPaymentChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
-        text,
+        strings.paymentStatusLabel(status),
         style: GoogleFonts.inter(
           color: color,
           fontSize: 9.5,
@@ -1207,6 +1304,7 @@ class _SyncStatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sync = context.watch<SyncService>();
+    final strings = AppStrings.of(context);
     if (sync.state == SyncState.idle) {
       return const SizedBox.shrink();
     }
@@ -1220,13 +1318,13 @@ class _SyncStatusPill extends StatelessWidget {
       case SyncState.savedLocally:
         color = kPrimaryDeep;
         label = sync.lastError != null
-            ? 'Saved locally · Waiting for network'
-            : 'Saved locally · Syncing soon';
+            ? strings.syncSavedWaiting
+            : strings.syncSavedSoon;
         icon = Icon(Icons.cloud_upload_outlined, size: 13, color: color);
         break;
       case SyncState.syncing:
         color = kPrimary;
-        label = 'Syncing to cloud...';
+        label = strings.syncSyncing;
         icon = SizedBox(
           width: 11,
           height: 11,
@@ -1241,7 +1339,7 @@ class _SyncStatusPill extends StatelessWidget {
         final timeStr = sync.lastSyncedAt != null
             ? DateFormat('hh:mm a').format(sync.lastSyncedAt!)
             : '';
-        label = timeStr.isNotEmpty ? 'Synced · $timeStr' : 'Synced';
+        label = strings.syncSyncedAt(timeStr);
         icon = Icon(Icons.cloud_done_outlined, size: 13, color: color);
         break;
       case SyncState.idle:

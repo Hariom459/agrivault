@@ -1,6 +1,7 @@
 import 'package:agrivault/models/customer_health_score.dart';
 import 'package:agrivault/services/customer_intelligence_service.dart';
 import 'package:agrivault/utils/app_constants.dart';
+import 'package:agrivault/utils/app_strings.dart';
 import 'package:agrivault/widgets/agri_card.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -39,18 +40,19 @@ class _CustomerIntelligenceScreenState extends State<CustomerIntelligenceScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = AppStrings.of(context);
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: const Text('Customer Intelligence'),
+        title: Text(strings.customerIntelligenceTitle),
         iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: kPrimary))
           : _score == null
-              ? const Center(child: Text("Failed to load intelligence"))
+              ? Center(child: Text(strings.noTransactionsFound))
               : SingleChildScrollView(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -69,7 +71,26 @@ class _CustomerIntelligenceScreenState extends State<CustomerIntelligenceScreen>
     );
   }
 
+  String _localizedHealthStatus(AppStrings strings, String status) {
+    if (!strings.isHindi) return status;
+    switch (status) {
+      case 'Premium Partner':
+        return 'उत्कृष्ट साझेदार';
+      case 'Trusted Partner':
+        return 'विश्वसनीय साझेदार';
+      case 'Standard Account':
+        return 'सामान्य खाता';
+      case 'Attention Needed':
+        return 'ध्यान देने योग्य';
+      case 'Action Required':
+        return 'त्वरित कार्रवाई आवश्यक';
+      default:
+        return status;
+    }
+  }
+
   Widget _buildHeaderCard(ThemeData theme) {
+    final strings = AppStrings.of(context);
     Color statusColor;
     if (_score!.healthScore >= 90) {
       statusColor = kSuccessGreen;
@@ -87,7 +108,7 @@ class _CustomerIntelligenceScreenState extends State<CustomerIntelligenceScreen>
       child: Column(
         children: [
           Text(
-            'Health Score',
+            strings.healthScoreLabel,
             style: GoogleFonts.inter(
               fontSize: 14,
               fontWeight: FontWeight.w600,
@@ -112,7 +133,7 @@ class _CustomerIntelligenceScreenState extends State<CustomerIntelligenceScreen>
               border: Border.all(color: statusColor.withValues(alpha: 0.3)),
             ),
             child: Text(
-              _score!.healthStatus,
+              _localizedHealthStatus(strings, _score!.healthStatus),
               style: GoogleFonts.inter(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
@@ -153,6 +174,7 @@ class _CustomerIntelligenceScreenState extends State<CustomerIntelligenceScreen>
   }
 
   Widget _buildBreakdownCard(ThemeData theme) {
+    final strings = AppStrings.of(context);
     return AgriCard(
       radius: 14,
       padding: const EdgeInsets.all(20),
@@ -160,7 +182,7 @@ class _CustomerIntelligenceScreenState extends State<CustomerIntelligenceScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Score Breakdown',
+            strings.scoreBreakdownLabel,
             style: GoogleFonts.inter(
               fontSize: 16,
               fontWeight: FontWeight.w700,
@@ -168,13 +190,13 @@ class _CustomerIntelligenceScreenState extends State<CustomerIntelligenceScreen>
             ),
           ),
           const SizedBox(height: 14),
-          _buildScoreBar(theme, 'Payment Discipline', _score!.paymentDisciplinePoints, 40, kSuccessGreen),
+          _buildScoreBar(theme, strings.paymentDisciplineLabel, _score!.paymentDisciplinePoints, 40, kSuccessGreen),
           const SizedBox(height: 10),
-          _buildScoreBar(theme, 'Business Volume', _score!.revenuePoints, 30, kPrimary),
+          _buildScoreBar(theme, strings.businessVolumeLabel, _score!.revenuePoints, 30, kPrimary),
           const SizedBox(height: 10),
-          _buildScoreBar(theme, 'Order Frequency', _score!.frequencyPoints, 20, kPrimaryDeep),
+          _buildScoreBar(theme, strings.orderFrequencyLabel, _score!.frequencyPoints, 20, kPrimaryDeep),
           const SizedBox(height: 10),
-          _buildScoreBar(theme, 'Relationship Age', _score!.relationshipPoints, 10, Colors.blueGrey),
+          _buildScoreBar(theme, strings.relationshipAgeLabel, _score!.relationshipPoints, 10, Colors.blueGrey),
         ],
       ),
     );
@@ -221,6 +243,7 @@ class _CustomerIntelligenceScreenState extends State<CustomerIntelligenceScreen>
   }
 
   Widget _buildMetricsCard(ThemeData theme) {
+    final strings = AppStrings.of(context);
     return AgriCard(
       radius: 14,
       padding: const EdgeInsets.all(20),
@@ -228,7 +251,7 @@ class _CustomerIntelligenceScreenState extends State<CustomerIntelligenceScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Performance Metrics',
+            strings.keyMetricsLabel,
             style: GoogleFonts.inter(
               fontSize: 16,
               fontWeight: FontWeight.w700,
@@ -238,14 +261,14 @@ class _CustomerIntelligenceScreenState extends State<CustomerIntelligenceScreen>
           const SizedBox(height: 16),
           _buildMetricRow(
             theme,
-            'Total Business',
+            strings.businessVolumeLabel,
             '₹${_score!.totalBusinessVolume.toStringAsFixed(0)}',
             Icons.business_center_outlined,
           ),
           const Divider(height: 24),
           _buildMetricRow(
             theme,
-            'Outstanding Amount',
+            strings.isHindi ? 'बाकी राशि' : 'Outstanding Amount',
             '₹${_score!.totalOutstanding.toStringAsFixed(0)}',
             Icons.money_off_outlined,
             valueColor: _score!.totalOutstanding > 0 ? kDangerRed : null,
@@ -253,14 +276,16 @@ class _CustomerIntelligenceScreenState extends State<CustomerIntelligenceScreen>
           const Divider(height: 24),
           _buildMetricRow(
             theme,
-            'Average Payment Delay',
-            '${_score!.averagePaymentDelayDays} days',
+            strings.isHindi ? 'औसत भुगतान देरी' : 'Average Payment Delay',
+            strings.isHindi
+                ? '${_score!.averagePaymentDelayDays} दिन'
+                : '${_score!.averagePaymentDelayDays} days',
             Icons.access_time_outlined,
           ),
           const Divider(height: 24),
           _buildMetricRow(
             theme,
-            'Payment Completion',
+            strings.isHindi ? 'भुगतान पूर्णता' : 'Payment Completion',
             '${_score!.paymentCompletionRatio.toStringAsFixed(1)}%',
             Icons.check_circle_outline,
             valueColor: kPrimary,
@@ -268,10 +293,10 @@ class _CustomerIntelligenceScreenState extends State<CustomerIntelligenceScreen>
           const Divider(height: 24),
           _buildMetricRow(
             theme,
-            'Last Activity',
+            strings.isHindi ? 'अंतिम गतिविधि' : 'Last Activity',
             _score!.lastTransactionDate != null
                 ? DateFormat('dd MMM yyyy').format(_score!.lastTransactionDate!)
-                : 'No transactions',
+                : strings.noTransactionsYet,
             Icons.event_outlined,
           ),
         ],
@@ -307,6 +332,7 @@ class _CustomerIntelligenceScreenState extends State<CustomerIntelligenceScreen>
   }
 
   Widget _buildRiskFactorsCard(ThemeData theme) {
+    final strings = AppStrings.of(context);
     return AgriCard(
       radius: 14,
       padding: const EdgeInsets.all(20),
@@ -314,7 +340,7 @@ class _CustomerIntelligenceScreenState extends State<CustomerIntelligenceScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Top Risk Factors',
+            strings.riskFactorsLabel,
             style: GoogleFonts.inter(
               fontSize: 16,
               fontWeight: FontWeight.w700,

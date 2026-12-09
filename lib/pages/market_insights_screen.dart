@@ -42,18 +42,19 @@ class _MarketInsightsScreenState extends State<MarketInsightsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = AppStrings.of(context);
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         automaticallyImplyLeading: widget.showBackButton,
-        title: Text(AppStrings.of(context).marketInsightsTitle),
+        title: Text(strings.marketInsightsTitle),
         iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh',
+            tooltip: strings.refresh,
             onPressed: _isLoading ? null : _loadInsights,
           ),
         ],
@@ -84,16 +85,16 @@ class _MarketInsightsScreenState extends State<MarketInsightsScreen> {
                       const SizedBox(height: 22),
                       _buildSectionHeading(
                         theme,
-                        'India Grain MSP Reference',
-                        'Official Govt. MSP per quintal (CACP/PIB). Local mandi spot rates vary.',
+                        strings.mspReferenceTitle,
+                        strings.mspReferenceSub,
                       ),
                       const SizedBox(height: 10),
                       _buildGrainRatesCard(theme, _report!.grainRates),
                       const SizedBox(height: 22),
                       _buildSectionHeading(
                         theme,
-                        'Import & Export Policy (India)',
-                        'DGFT trade regulations shaping domestic grain supply & pricing.',
+                        strings.eximPolicyTitle,
+                        strings.eximPolicySub,
                       ),
                       const SizedBox(height: 10),
                       ..._report!.tradePolicies
@@ -101,8 +102,8 @@ class _MarketInsightsScreenState extends State<MarketInsightsScreen> {
                       const SizedBox(height: 14),
                       _buildSectionHeading(
                         theme,
-                        'Government Schemes',
-                        'Key central support programs for farmers, mandis, and storage.',
+                        strings.govtSchemesTitle,
+                        strings.govtSchemesSub,
                       ),
                       const SizedBox(height: 10),
                       ..._report!.governmentSchemes
@@ -211,7 +212,9 @@ class _MarketInsightsScreenState extends State<MarketInsightsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '7-DAY HARVEST & BUSINESS OUTLOOK',
+                      AppStrings.of(context).isHindi
+                          ? '7-दिवसीय फसल व व्यापार अनुमान'
+                          : '7-DAY HARVEST & BUSINESS OUTLOOK',
                       style: GoogleFonts.inter(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
@@ -267,6 +270,7 @@ class _MarketInsightsScreenState extends State<MarketInsightsScreen> {
   }
 
   Widget _buildWeatherCard(ThemeData theme, MarketInsightsReport report) {
+    final isHindi = AppStrings.of(context).isHindi;
     return AgriCard(
       radius: 14,
       padding: const EdgeInsets.all(18),
@@ -277,7 +281,9 @@ class _MarketInsightsScreenState extends State<MarketInsightsScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Weather & Soil (${report.region.name})',
+                isHindi
+                    ? 'मौसम और मिट्टी (${report.region.name})'
+                    : 'Weather & Soil (${report.region.name})',
                 style: GoogleFonts.inter(
                   fontSize: 15.5,
                   fontWeight: FontWeight.w700,
@@ -294,25 +300,35 @@ class _MarketInsightsScreenState extends State<MarketInsightsScreen> {
             ],
           ),
           const SizedBox(height: 14),
-          _buildInsightRow(theme, 'Temperature', report.temperature),
+          _buildInsightRow(
+              theme, isHindi ? 'तापमान' : 'Temperature', report.temperature),
           const Divider(height: 20),
-          _buildInsightRow(theme, 'Relative Humidity', report.humidity),
+          _buildInsightRow(theme, isHindi ? 'आर्द्रता (नमी)' : 'Relative Humidity',
+              report.humidity),
           const Divider(height: 20),
-          _buildInsightRow(theme, 'Current Precipitation', report.precipitation),
+          _buildInsightRow(
+              theme,
+              isHindi ? 'वर्तमान वर्षा' : 'Current Precipitation',
+              report.precipitation),
           const Divider(height: 20),
-          _buildInsightRow(theme, 'Soil Temp (0cm)', report.soilTemp),
+          _buildInsightRow(
+              theme, isHindi ? 'मिट्टी का तापमान (0cm)' : 'Soil Temp (0cm)', report.soilTemp),
           const Divider(height: 20),
-          _buildInsightRow(theme, 'Soil Moisture', report.soilMoisture),
+          _buildInsightRow(
+              theme, isHindi ? 'मिट्टी की नमी' : 'Soil Moisture', report.soilMoisture),
           const Divider(height: 20),
-          _buildInsightRow(theme, '7-Day Rainfall Total', report.forecastRain7d),
+          _buildInsightRow(theme, isHindi ? '7 दिन की कुल वर्षा' : '7-Day Rainfall Total',
+              report.forecastRain7d),
           const Divider(height: 20),
-          _buildInsightRow(theme, '7-Day Temp Range', report.forecastTempRange7d),
+          _buildInsightRow(theme, isHindi ? '7 दिन तापमान सीमा' : '7-Day Temp Range',
+              report.forecastTempRange7d),
           const Divider(height: 20),
-          _buildInsightRow(theme, 'Rainy Days (Next 7d)', report.rainyDays7d),
+          _buildInsightRow(theme, isHindi ? 'बारिश वाले दिन (अगले 7 दिन)' : 'Rainy Days (Next 7d)',
+              report.rainyDays7d),
           const Divider(height: 20),
           _buildInsightRow(
             theme,
-            'Last Updated',
+            isHindi ? 'अंतिम अपडेट' : 'Last Updated',
             DateFormat('dd MMM yyyy, hh:mm a').format(report.lastUpdated),
           ),
         ],
@@ -393,7 +409,9 @@ class _MarketInsightsScreenState extends State<MarketInsightsScreen> {
                         ),
                       ),
                       Text(
-                        'per quintal',
+                        AppStrings.of(context).isHindi
+                            ? 'प्रति क्विंटल'
+                            : 'per quintal',
                         style: GoogleFonts.inter(
                           fontSize: 10.5,
                           color: theme.colorScheme.onSurface

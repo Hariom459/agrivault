@@ -1,6 +1,7 @@
 import 'package:agrivault/models/transaction_model.dart';
 import 'package:agrivault/services/payment_service.dart';
 import 'package:agrivault/utils/app_constants.dart';
+import 'package:agrivault/utils/app_strings.dart';
 import 'package:agrivault/widgets/payment_update_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -67,6 +68,7 @@ class _OutstandingPaymentsSheetState extends State<OutstandingPaymentsSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = AppStrings.of(context);
 
     return DraggableScrollableSheet(
       initialChildSize: 0.55,
@@ -115,7 +117,7 @@ class _OutstandingPaymentsSheetState extends State<OutstandingPaymentsSheet> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Outstanding Payments',
+                            strings.outstandingPaymentsTitle,
                             style: GoogleFonts.inter(
                               color: theme.colorScheme.onSurface,
                               fontSize: 16,
@@ -125,8 +127,8 @@ class _OutstandingPaymentsSheetState extends State<OutstandingPaymentsSheet> {
                           if (!_isLoading)
                             Text(
                               _transactions.isEmpty
-                                  ? 'All payments are up to date'
-                                  : '${_transactions.length} transaction${_transactions.length == 1 ? '' : 's'} need attention',
+                                  ? strings.noOutstandingAtThisTime
+                                  : strings.txNeedAttentionCount(_transactions.length),
                               style: GoogleFonts.inter(
                                 color: theme.colorScheme.onSurface
                                     .withValues(alpha: 0.50),
@@ -191,6 +193,7 @@ class _OutstandingPaymentsSheetState extends State<OutstandingPaymentsSheet> {
 class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -207,7 +210,7 @@ class _EmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Text(
-            'All caught up!',
+            strings.allCaughtUp,
             style: GoogleFonts.inter(
               fontSize: 16,
               fontWeight: FontWeight.w700,
@@ -216,7 +219,7 @@ class _EmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'No outstanding payments at this time.',
+            strings.noOutstandingAtThisTime,
             style: GoogleFonts.inter(
               fontSize: 13,
               color:
@@ -239,24 +242,30 @@ class _OutstandingCard extends StatelessWidget {
   });
 
   Color get _statusColor {
+    if (transaction.isPurchase) {
+      return const Color(0xFF1E88E5);
+    }
     if (transaction.paymentStatus == PaymentStatus.partiallyPaid) {
       return const Color(0xFFE65100); // deep orange
     }
     return const Color(0xFFF59E0B); // amber for pending
   }
 
-  String get _statusLabel {
+  String _localizedStatusLabel(AppStrings strings) {
     if (transaction.paymentStatus == PaymentStatus.partiallyPaid) {
-      return '◑ Partial';
+      return '◑ ${strings.paymentStatusLabel(PaymentStatus.partiallyPaid)}';
     }
-    return '⏳ Pending';
+    return '⏳ ${strings.paymentStatusLabel(PaymentStatus.pending)}';
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final strings = AppStrings.of(context);
+    final bool isPurchase = transaction.isPurchase;
     final outstanding = transaction.outstandingAmount ?? transaction.totalAmount;
+    final Color amountColor = isPurchase ? const Color(0xFF1E88E5) : kDangerRed;
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -288,8 +297,28 @@ class _OutstandingCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 3),
-                    Row(
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        // Direction chip (Receivable vs Payable)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: amountColor.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            isPurchase ? strings.payableTag : strings.receivableTag,
+                            style: GoogleFonts.inter(
+                              color: amountColor,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
                         // Status chip
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -299,7 +328,7 @@ class _OutstandingCard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
-                            _statusLabel,
+                            _localizedStatusLabel(strings),
                             style: GoogleFonts.inter(
                               color: _statusColor,
                               fontSize: 10,
@@ -307,7 +336,6 @@ class _OutstandingCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 6),
                         Text(
                           DateFormat('dd MMM yyyy').format(transaction.date),
                           style: GoogleFonts.inter(
@@ -330,11 +358,13 @@ class _OutstandingCard extends StatelessWidget {
                     style: GoogleFonts.inter(
                       fontWeight: FontWeight.w800,
                       fontSize: 16,
-                      color: kDangerRed,
+                      color: amountColor,
                     ),
                   ),
                   Text(
-                    'outstanding',
+                    isPurchase
+                        ? strings.payableDueShortLabel
+                        : strings.balanceDueLabel,
                     style: GoogleFonts.inter(
                       fontSize: 10,
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.38),
@@ -360,14 +390,14 @@ class _OutstandingCard extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'Total: ₹${transaction.totalAmount.toStringAsFixed(0)}',
+                    '${strings.total}: ₹${transaction.totalAmount.toStringAsFixed(0)}',
                     style: GoogleFonts.inter(
                         fontSize: 11.5,
                         color:
                             theme.colorScheme.onSurface.withValues(alpha: 0.55)),
                   ),
                   Text(
-                    'Paid: ₹${transaction.amountPaid!.toStringAsFixed(0)}',
+                    '${isPurchase ? strings.paidOutLabel : strings.paidLabel}: ₹${transaction.amountPaid!.toStringAsFixed(0)}',
                     style: GoogleFonts.inter(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
@@ -386,7 +416,7 @@ class _OutstandingCard extends StatelessWidget {
             children: [
               Expanded(
                 child: _ActionButton(
-                  label: 'Mark as Paid',
+                  label: strings.markAsPaidBtn,
                   icon: Icons.check_circle_outline,
                   primary: true,
                   onTap: () => PaymentUpdateDialog.show(
@@ -400,7 +430,7 @@ class _OutstandingCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: _ActionButton(
-                  label: 'Partial',
+                  label: strings.partialPaymentBtn,
                   icon: Icons.pie_chart_outline,
                   primary: false,
                   onTap: () => PaymentUpdateDialog.show(

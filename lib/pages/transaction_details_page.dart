@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:agrivault/models/transaction_model.dart';
 import 'package:agrivault/models/payment_event_model.dart';
 import 'package:agrivault/services/database_helper.dart';
+import 'package:agrivault/utils/app_strings.dart';
 import 'package:agrivault/widgets/payment_update_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -117,6 +118,8 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = AppStrings.of(context);
+    final bool isPurchase = _transaction.isPurchase;
     final hasExtraCharges = (_transaction.labourQty ?? 0) > 0 ||
         (_transaction.ppBags ?? 0) > 0 ||
         (_transaction.medBalls ?? 0) > 0;
@@ -141,7 +144,7 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
             onPressed: () => Navigator.of(context).pop(_didUpdatePayment),
           ),
         title: Text(
-          'Transaction Details',
+          strings.txDetailsTitle,
           style: GoogleFonts.inter(
               color: theme.colorScheme.onSurface,
               fontWeight: FontWeight.bold),
@@ -184,10 +187,10 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                       },
                     );
                   },
-                  backgroundColor: kSuccessGreen,
+                  backgroundColor: isPurchase ? const Color(0xFF1E88E5) : kSuccessGreen,
                   icon: const Icon(Icons.check_circle_outline, color: Colors.white),
                   label: Text(
-                    'Mark as Paid',
+                    strings.markAsPaidBtn,
                     style: GoogleFonts.inter(
                         color: Colors.white, fontWeight: FontWeight.w600),
                   ),
@@ -239,7 +242,7 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
-                            'OFFICIAL RECEIPT${_transaction.id != null ? ' #${_transaction.id}' : ''}',
+                            '${isPurchase ? strings.purchaseVoucherBadge : strings.officialReceiptBadge}${_transaction.id != null ? ' #${_transaction.id}' : ''}',
                             style: GoogleFonts.inter(
                               color: kPrimaryDeep,
                               fontSize: 11,
@@ -253,27 +256,31 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                     _buildHeader(_transaction),
                     const Divider(height: 30, thickness: 1),
                     _buildDetailRow(
-                        'Entry Type:',
+                        strings.entryTypeRow,
                         _transaction.tradeDirection != null
-                            ? '${_transaction.mode.label} (${_transaction.tradeDirection!.label})'
-                            : _transaction.mode.label),
-                    _buildDetailRow('Customer Name:',
+                            ? '${strings.modeLabel(_transaction.mode)} (${strings.tradeDirectionLabel(_transaction.tradeDirection!)})'
+                            : strings.modeLabel(_transaction.mode)),
+                    _buildDetailRow(
+                        isPurchase
+                            ? strings.supplierNameRow
+                            : strings.customerNameRow,
                         _transaction.customerName),
                     _buildDetailRow(
-                        'Grain Type:', _transaction.grainType),
-                    _buildDetailRow('Quantity (Quintals):',
+                        strings.grainTypeRow, _transaction.grainType),
+                    _buildDetailRow(
+                        strings.quantityQuintalsRow,
                         _transaction.quantity == _transaction.quantity.toInt()
                             ? _transaction.quantity.toInt().toString()
                             : _transaction.quantity.toString()),
                     if (_transaction.chargesPerQuintal != null)
-                      _buildDetailRow('Charges (per Quintal):',
+                      _buildDetailRow(strings.chargesPerQuintalRow,
                           '₹${_transaction.chargesPerQuintal == _transaction.chargesPerQuintal!.toInt() ? _transaction.chargesPerQuintal!.toInt() : _transaction.chargesPerQuintal}'),
-                    _buildDetailRow('Payment Method:',
-                        _transaction.paymentMethod),
+                    _buildDetailRow(strings.paymentMethodRow,
+                        strings.paymentMethodLabel(_transaction.paymentMethod)),
                     if (hasExtraCharges) ...[
                       const Divider(height: 30, thickness: 1),
                       Text(
-                        'Extra Charges',
+                        strings.extraChargesTitle,
                         style: GoogleFonts.inter(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
@@ -282,19 +289,19 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                       const SizedBox(height: 10),
                       if ((_transaction.labourQty ?? 0) > 0)
                         _buildExtraChargeRow(
-                          'Labour:',
+                          '${strings.extraLabourLabel}:',
                           _transaction.labourQty ?? 0,
                           _transaction.labourAmt ?? 0,
                         ),
                       if ((_transaction.ppBags ?? 0) > 0)
                         _buildExtraChargeRow(
-                          'PP Bags:',
+                          '${strings.ppBagsLabel}:',
                           _transaction.ppBags ?? 0,
                           _transaction.ppAmt ?? 0,
                         ),
                       if ((_transaction.medBalls ?? 0) > 0)
                         _buildExtraChargeRow(
-                          'Medicine Balls:',
+                          '${strings.medicineBallLabel}:',
                           _transaction.medBalls ?? 0,
                           _transaction.medAmt ?? 0,
                         ),
@@ -304,7 +311,9 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Total Amount',
+                          isPurchase
+                              ? strings.totalPayableTitle
+                              : strings.totalAmountTitle,
                           style: GoogleFonts.inter(
                               fontSize: 18,
                               fontWeight: FontWeight.bold),
@@ -314,7 +323,9 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                           style: GoogleFonts.inter(
                               fontSize: 20,
                               fontWeight: FontWeight.bold,
-                              color: kPrimary),
+                              color: isPurchase
+                                  ? const Color(0xFF1E88E5)
+                                  : kPrimary),
                         ),
                       ],
                     ),
@@ -325,20 +336,24 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Paid: ₹${(_transaction.amountPaid ?? 0).toStringAsFixed(0)}',
+                            '${isPurchase ? strings.paidOutLabel : strings.paidLabel}: ₹${(_transaction.amountPaid ?? 0).toStringAsFixed(0)}',
                             style: GoogleFonts.inter(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w600,
-                              color: kSuccessGreen,
+                              color: isPurchase
+                                  ? const Color(0xFF1E88E5)
+                                  : kSuccessGreen,
                             ),
                           ),
                           Text(
-                            'Balance Due: ₹${(_transaction.outstandingAmount ?? 0).toStringAsFixed(0)}',
+                            '${isPurchase ? strings.payableDueShortLabel : strings.balanceDueLabel}: ₹${(_transaction.outstandingAmount ?? 0).toStringAsFixed(0)}',
                             style: GoogleFonts.inter(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
                               color: (_transaction.outstandingAmount ?? 0) > 0
-                                  ? kDangerRed
+                                  ? (isPurchase
+                                      ? const Color(0xFF1E88E5)
+                                      : kDangerRed)
                                   : theme.colorScheme.onSurface
                                       .withValues(alpha: 0.55),
                             ),
@@ -350,7 +365,7 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                     if (_transaction.transactionNote != null &&
                         _transaction.transactionNote!.isNotEmpty) ...[
                       const Divider(height: 30, thickness: 1),
-                      _buildSectionTitle('Transaction Notes'),
+                      _buildSectionTitle(strings.txNotesSection),
                       const SizedBox(height: 10),
                       Container(
                         width: double.infinity,
@@ -386,7 +401,7 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            _buildSectionTitle('Audit Trail'),
+                            _buildSectionTitle(strings.auditTrailSection),
                             Icon(
                               _auditExpanded
                                   ? Icons.keyboard_arrow_up_rounded

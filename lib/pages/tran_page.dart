@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:animated_custom_dropdown/custom_dropdown.dart';
 import 'package:agrivault/pages/style_pages/styled_components.dart';
+import 'package:agrivault/providers/locale_provider.dart';
 import 'package:agrivault/providers/profile_provider.dart';
+import 'package:agrivault/utils/app_strings.dart';
 import 'package:provider/provider.dart';
 import 'package:agrivault/utils/app_constants.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -197,6 +199,7 @@ class _TransactionPageState extends State<TransactionPage> {
   Future<void> _saveTransaction() async {
     if (_isSaving) return;
 
+    final strings = AppStrings(isHindi: context.read<LocaleProvider>().isHindi);
     final customerName = customerNameController.text.trim();
     final qty = double.tryParse(quantityController.text.trim()) ?? 0.0;
     final resolvedGrain = selectedGrain == _customGrainOption
@@ -209,8 +212,8 @@ class _TransactionPageState extends State<TransactionPage> {
         quantityController.text.trim().isEmpty ||
         qty <= 0 ||
         selectedPayment == "Select") {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Please fill all required fields.'),
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(strings.fillRequiredFieldsMsg),
           backgroundColor: Colors.red));
       return;
     }
@@ -278,9 +281,7 @@ class _TransactionPageState extends State<TransactionPage> {
       await widget.onSave(newTransaction);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(isEditing
-              ? 'Transaction Updated Successfully!'
-              : 'Transaction Saved Successfully!'),
+          content: Text(isEditing ? strings.txUpdatedMsg : strings.txSavedMsg),
           backgroundColor: Colors.green));
       Navigator.pop(context, true);
     } catch (e) {
@@ -293,6 +294,7 @@ class _TransactionPageState extends State<TransactionPage> {
   }
 
   Future<void> showMoreOptionsModal(BuildContext context) async {
+    final strings = AppStrings(isHindi: context.read<LocaleProvider>().isHindi);
     await showDialog(
       context: context,
       builder: (_) => Dialog(
@@ -309,7 +311,9 @@ class _TransactionPageState extends State<TransactionPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                isCleaningWork ? 'Service Extras' : 'Extra Charges',
+                isCleaningWork
+                    ? strings.serviceExtrasTitle
+                    : strings.extraChargesTitle,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.inter(
                     color: kPrimary,
@@ -321,10 +325,11 @@ class _TransactionPageState extends State<TransactionPage> {
               // Labour charges: only for Grain Trade
               if (widget.mode == TransactionMode.grainTrade)
                 OptionRow(
-                    label: "Extra labour charges",
+                    label: strings.extraLabourLabel,
                     leftCtrl: labourQtyController,
                     rightCtrl: labourAmtController,
-                    leftHint: "Quantity",
+                    leftHint: strings.quantityWord,
+                    rightHint: strings.amountWord,
                     allowDecimal: true),
 
               // PP Bags + Medicine Ball: only for Cleaning Work
@@ -332,15 +337,17 @@ class _TransactionPageState extends State<TransactionPage> {
               // Existing historical records that have these values remain readable.
               if (isCleaningWork) ...[
                 OptionRow(
-                    label: "PP Bags",
+                    label: strings.ppBagsLabel,
                     leftCtrl: ppBagsController,
                     rightCtrl: ppAmtController,
-                    leftHint: "No. of Bags"),
+                    leftHint: strings.bagsHint,
+                    rightHint: strings.amountWord),
                 OptionRow(
-                    label: "Medicine ball",
+                    label: strings.medicineBallLabel,
                     leftCtrl: medBallsController,
                     rightCtrl: medAmtController,
-                    leftHint: "No. of balls"),
+                    leftHint: strings.ballsHint,
+                    rightHint: strings.amountWord),
               ],
               const SizedBox(height: 10),
               SizedBox(
@@ -358,7 +365,7 @@ class _TransactionPageState extends State<TransactionPage> {
                       borderRadius: BorderRadius.circular(13),
                     ),
                   ),
-                  child: Text("OK",
+                  child: Text(strings.ok,
                       style: GoogleFonts.inter(
                           color: Colors.white,
                           fontSize: 16,
@@ -375,6 +382,33 @@ class _TransactionPageState extends State<TransactionPage> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    final bool isPurchaseTrade = widget.mode == TransactionMode.grainTrade &&
+        _tradeDirection == TradeDirection.purchase;
+    final bool isSaleTrade = widget.mode == TransactionMode.grainTrade &&
+        _tradeDirection == TradeDirection.sale;
+
+    final String counterpartyLabel = isCleaningWork
+        ? strings.farmerCustomerLabel
+        : isPurchaseTrade
+            ? strings.supplierFarmerLabel
+            : strings.customerBuyerLabel;
+    final String counterpartyHint = isCleaningWork
+        ? strings.enterFarmerHint
+        : isPurchaseTrade
+            ? strings.enterSupplierHint
+            : strings.enterCustomerHint;
+    final String paymentFieldLabel = isPurchaseTrade
+        ? strings.paymentPaidViaLabel
+        : isSaleTrade
+            ? strings.paymentReceivedViaLabel
+            : strings.paymentLabel;
+    final String totalRowLabel = isPurchaseTrade
+        ? strings.totalPayableCaps
+        : isSaleTrade
+            ? strings.totalReceivableCaps
+            : strings.totalAmountCaps;
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
@@ -382,7 +416,7 @@ class _TransactionPageState extends State<TransactionPage> {
         elevation: 0,
         automaticallyImplyLeading: false,
         title: Text(
-          isEditing ? 'Edit ${widget.mode.label}' : widget.mode.label,
+          strings.formTitle(widget.mode, isEditing),
           style: GoogleFonts.inter(
               fontSize: 20,
               fontWeight: FontWeight.w600,
@@ -423,13 +457,13 @@ class _TransactionPageState extends State<TransactionPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (widget.mode == TransactionMode.grainTrade) ...[
-              const StyledLabel(text: "Trade Type"),
+              StyledLabel(text: strings.tradeTypeLabel),
               const SizedBox(height: 6),
               Row(
                 children: [
                   Expanded(
                     child: _TradeDirectionPill(
-                      label: 'Sale (Sell Stock)',
+                      label: strings.salePillLabel,
                       icon: Icons.arrow_upward_rounded,
                       selected: _tradeDirection == TradeDirection.sale,
                       accent: kSuccessGreen,
@@ -440,10 +474,10 @@ class _TransactionPageState extends State<TransactionPage> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: _TradeDirectionPill(
-                      label: 'Purchase (Buy)',
+                      label: strings.purchasePillLabel,
                       icon: Icons.arrow_downward_rounded,
                       selected: _tradeDirection == TradeDirection.purchase,
-                      accent: kPrimary,
+                      accent: const Color(0xFF1E88E5),
                       onTap: () => setState(
                           () => _tradeDirection = TradeDirection.purchase),
                     ),
@@ -452,23 +486,18 @@ class _TransactionPageState extends State<TransactionPage> {
               ),
               const SizedBox(height: 18),
             ],
-            StyledLabel(
-                text: isCleaningWork
-                    ? "Farmer / Customer Name"
-                    : "Customer / Supplier Name"),
+            StyledLabel(text: counterpartyLabel),
             const SizedBox(height: 6),
             CustomerNameAutocomplete(
               controller: customerNameController,
               suggestions: customerSuggestions,
-              hint: isCleaningWork
-                  ? "Enter farmer or customer name"
-                  : "Enter customer or supplier name",
+              hint: counterpartyHint,
             ),
             const SizedBox(height: 18),
-            const StyledLabel(text: "Grain Type"),
+            StyledLabel(text: strings.grainTypeLabel),
             const SizedBox(height: 6),
             CustomDropdown<String>(
-              hintText: "Select Grain",
+              hintText: strings.selectGrainHint,
               items: grains,
               initialItem: selectedGrain == "Grain type" ? null : selectedGrain,
               onChanged: (value) {
@@ -482,7 +511,7 @@ class _TransactionPageState extends State<TransactionPage> {
               const SizedBox(height: 10),
               StyledTextField(
                 controller: customGrainController,
-                hint: 'Enter grain name (e.g., Paddy, Mustard)',
+                hint: strings.customGrainHint,
               ),
             ],
             const SizedBox(height: 18),
@@ -493,7 +522,9 @@ class _TransactionPageState extends State<TransactionPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       StyledLabel(
-                          text: isCleaningWork ? "Raw Quantity" : "Quantity"),
+                          text: isCleaningWork
+                              ? strings.rawQuantityLabel
+                              : strings.quantityLabel),
                       const SizedBox(height: 6),
                       StyledNumberField(
                           controller: quantityController,
@@ -511,14 +542,32 @@ class _TransactionPageState extends State<TransactionPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const StyledLabel(text: "Payment"),
+                      StyledLabel(text: paymentFieldLabel),
                       const SizedBox(height: 6),
                       CustomDropdown<String>(
-                        hintText: "Select Payment",
+                        hintText: strings.selectPaymentHint,
                         items: payments,
                         initialItem: selectedPayment == "Select"
                             ? null
                             : selectedPayment,
+                        headerBuilder: (ctx, item, enabled) => Text(
+                          strings.paymentMethodLabel(item),
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.inter(
+                            color: Theme.of(ctx).colorScheme.onSurface,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        listItemBuilder: (ctx, item, isSelected, onItemSelect) =>
+                            Text(
+                          strings.paymentMethodLabel(item),
+                          style: GoogleFonts.inter(
+                            color: Theme.of(ctx).colorScheme.onSurface,
+                            fontSize: 14.5,
+                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                          ),
+                        ),
                         onChanged: (value) {
                           setState(() {
                             selectedPayment = value!;
@@ -531,11 +580,55 @@ class _TransactionPageState extends State<TransactionPage> {
                 ),
               ],
             ),
+            if (widget.mode == TransactionMode.grainTrade &&
+                selectedPayment != "Select") ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: (isPurchaseTrade
+                          ? const Color(0xFF1E88E5)
+                          : kSuccessGreen)
+                      .withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      isPurchaseTrade
+                          ? Icons.arrow_circle_up_outlined
+                          : Icons.arrow_circle_down_outlined,
+                      size: 15,
+                      color: isPurchaseTrade
+                          ? const Color(0xFF1E88E5)
+                          : kSuccessGreen,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        _paymentFlowHint(
+                          strings,
+                          isPurchase: isPurchaseTrade,
+                          method: selectedPayment,
+                        ),
+                        style: GoogleFonts.inter(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: isPurchaseTrade
+                              ? const Color(0xFF1E88E5)
+                              : kSuccessGreen,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 18),
             StyledLabel(
                 text: isCleaningWork
-                    ? "Cleaning Charges (per Quintal)"
-                    : "Rate / Charges (per Quintal)"),
+                    ? strings.cleaningChargesLabel
+                    : strings.rateChargesLabel),
             const SizedBox(height: 6),
             StyledNumberField(
                 controller: chargesController,
@@ -575,7 +668,7 @@ class _TransactionPageState extends State<TransactionPage> {
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          '+ Add note',
+                          strings.addNoteBtn,
                           style: GoogleFonts.inter(
                             color: kPrimary,
                             fontSize: 12,
@@ -603,7 +696,9 @@ class _TransactionPageState extends State<TransactionPage> {
                         Image.asset('lib/assets/dots.png', width: 22),
                         const SizedBox(width: 6),
                         Text(
-                          isCleaningWork ? 'Service extras' : 'Extra charges',
+                          isCleaningWork
+                              ? strings.serviceExtrasBtn
+                              : strings.extraChargesBtn,
                           style: const TextStyle(
                             color: kPrimary,
                             fontSize: 12,
@@ -619,7 +714,7 @@ class _TransactionPageState extends State<TransactionPage> {
             // ── Payment notes field (R4: free-text, expanded on demand) ──
             if (_showPaymentNotes) ...[
               const SizedBox(height: 12),
-              StyledLabel(text: 'Payment Notes'),
+              StyledLabel(text: strings.paymentNotesLabel),
               const SizedBox(height: 6),
               TextField(
                 controller: transactionNoteController,
@@ -627,8 +722,7 @@ class _TransactionPageState extends State<TransactionPage> {
                 style: GoogleFonts.inter(
                     color: Theme.of(context).colorScheme.onSurface, fontSize: 14),
                 decoration: InputDecoration(
-                  hintText:
-                      'e.g. Received through broker, Adjusted in settlement...',
+                  hintText: strings.paymentNotesHint,
                   hintStyle: GoogleFonts.inter(
                     color: Theme.of(context)
                         .colorScheme
@@ -660,10 +754,10 @@ class _TransactionPageState extends State<TransactionPage> {
             const SizedBox(height: 16),
             const StyledDivider(),
             const SizedBox(height: 8),
-            StyledTotalRow(amount: totalAmount),
+            StyledTotalRow(amount: totalAmount, label: totalRowLabel),
             const SizedBox(height: 24),
             StyledActionButton(
-                label: isEditing ? "Update" : "Save",
+                label: isEditing ? strings.update : strings.save,
                 iconAsset: 'lib/assets/save.png',
                 isLoading: _isSaving,
                 onPressed: _saveTransaction),
@@ -672,6 +766,32 @@ class _TransactionPageState extends State<TransactionPage> {
         ),
       ),
     );
+  }
+
+  String _paymentFlowHint(
+    AppStrings strings, {
+    required bool isPurchase,
+    required String method,
+  }) {
+    final isCredit = method.toLowerCase() == 'credit';
+    if (strings.isHindi) {
+      if (isPurchase) {
+        return isCredit
+            ? 'खरीद उधार: यह राशि सप्लायर को बाद में देय (बाकी देना) में जुड़ेगी।'
+            : 'खरीद भुगतान ($method): नकद/बैंक खर्च के रूप में तुरंत दर्ज होगा।';
+      }
+      return isCredit
+          ? 'बिक्री उधार: यह राशि ग्राहक से प्राप्य (बाकी लेना) में जुड़ेगी।'
+          : 'बिक्री प्राप्ति ($method): नकद/बैंक आय के रूप में तुरंत दर्ज होगा।';
+    }
+    if (isPurchase) {
+      return isCredit
+          ? 'Credit Purchase: tracked as Payable Due (you owe the supplier).'
+          : 'Cash Out ($method): recorded as immediate payment given for stock.';
+    }
+    return isCredit
+        ? 'Credit Sale: tracked as Receivable Due (customer owes you).'
+        : 'Cash In ($method): recorded as immediate payment received for sale.';
   }
 }
 
@@ -743,6 +863,7 @@ class OptionRow extends StatelessWidget {
   final TextEditingController leftCtrl;
   final TextEditingController rightCtrl;
   final String leftHint;
+  final String rightHint;
   final bool allowDecimal;
 
   const OptionRow(
@@ -751,6 +872,7 @@ class OptionRow extends StatelessWidget {
       required this.leftCtrl,
       required this.rightCtrl,
       required this.leftHint,
+      this.rightHint = "Amount",
       this.allowDecimal = false});
 
   @override
@@ -773,7 +895,7 @@ class OptionRow extends StatelessWidget {
             Expanded(
                 child: StyledNumberField(
                     controller: rightCtrl,
-                    hint: "Amount",
+                    hint: rightHint,
                     inputFormatters: allowDecimal
                         ? [FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d*'))]
                         : [FilteringTextInputFormatter.digitsOnly])),

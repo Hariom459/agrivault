@@ -557,6 +557,105 @@ void main() {
       expect(metrics['Verified Collections Total'], '43000.00');
       expect(metrics['Audit Cross-Check Status'], 'PASS (Matched)');
     });
+
+    test('ExportService separates Grain Purchase cash-out & payables from Sales collections', () {
+      final d = DateTime(2026, 12, 9);
+      final saleTx = Transaction(
+        id: 1,
+        mode: TransactionMode.grainTrade,
+        tradeDirection: TradeDirection.sale,
+        customerName: 'Buyer A',
+        grainType: 'Wheat',
+        quantity: 10,
+        paymentMethod: 'Cash',
+        totalAmount: 50000,
+        date: d,
+        paymentStatus: PaymentStatus.paid,
+        amountPaid: 50000,
+        outstandingAmount: 0,
+      );
+      final purchasePaidTx = Transaction(
+        id: 2,
+        mode: TransactionMode.grainTrade,
+        tradeDirection: TradeDirection.purchase,
+        customerName: 'Farmer B',
+        grainType: 'Wheat',
+        quantity: 8,
+        paymentMethod: 'Cash',
+        totalAmount: 30000,
+        date: d,
+        paymentStatus: PaymentStatus.paid,
+        amountPaid: 30000,
+        outstandingAmount: 0,
+      );
+      final purchaseCreditTx = Transaction(
+        id: 3,
+        mode: TransactionMode.grainTrade,
+        tradeDirection: TradeDirection.purchase,
+        customerName: 'Farmer C',
+        grainType: 'Bajra',
+        quantity: 5,
+        paymentMethod: 'Credit',
+        totalAmount: 15000,
+        date: d,
+        paymentStatus: PaymentStatus.pending,
+        amountPaid: 0,
+        outstandingAmount: 15000,
+      );
+
+      expect(saleTx.isPurchase, isFalse);
+      expect(saleTx.isSaleOrService, isTrue);
+      expect(purchasePaidTx.isPurchase, isTrue);
+      expect(purchasePaidTx.isSaleOrService, isFalse);
+
+      final workbook = ExportService.buildWorkbookFromLists(
+        [saleTx, purchasePaidTx, purchaseCreditTx],
+        [
+          PaymentEvent(
+            id: 1,
+            transactionId: 1,
+            amount: 50000,
+            paymentMethod: 'Cash',
+            paymentDate: d,
+            createdAt: d,
+          ),
+          PaymentEvent(
+            id: 2,
+            transactionId: 2,
+            amount: 30000,
+            paymentMethod: 'Cash',
+            paymentDate: d,
+            createdAt: d,
+          ),
+        ],
+      );
+
+      final metrics = {
+        for (final row in workbook.summarySheet) row['Metric'] ?? '': row['Value'] ?? ''
+      };
+
+      expect(metrics['Total Trade Value'], '95000.00');
+      expect(metrics['Sales & Cleaning Revenue (Inflow)'], '50000.00');
+      expect(metrics['Total Collected'], '50000.00');
+      expect(metrics['Total Outstanding'], '0.00');
+      expect(metrics['Grain Purchases Value'], '45000.00');
+      expect(metrics['Cash Paid Out (Purchases)'], '30000.00');
+      expect(metrics['Outstanding Payable (To Pay)'], '15000.00');
+      expect(metrics['Net Cash Flow (Collected - Paid Out)'], '20000.00');
+      expect(metrics['Audit Cross-Check Status'], 'PASS (Matched)');
+    });
+
+    test('AppStrings translates TradeDirection, forms, filters, analytics, and backup into Hindi', () {
+      const hi = AppStrings(isHindi: true);
+      expect(hi.tradeDirectionLabel(TradeDirection.purchase), 'खरीद');
+      expect(hi.tradeDirectionLabel(TradeDirection.sale), 'बिक्री');
+      expect(hi.supplierFarmerLabel, isNotEmpty);
+      expect(hi.filterTitle, isNotEmpty);
+      expect(hi.businessViewTitle, isNotEmpty);
+      expect(hi.backupNowBtn, isNotEmpty);
+      expect(hi.exportPdfBtn, isNotEmpty);
+      expect(hi.outstandingPaymentsTitle, isNotEmpty);
+    });
   });
 }
 

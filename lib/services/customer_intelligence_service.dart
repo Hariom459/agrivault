@@ -18,6 +18,8 @@ class CustomerIntelligenceService {
 
     double totalBusinessVolume = 0;
     double totalOutstanding = 0;
+    double receivableOutstanding = 0;
+    double payableOutstanding = 0;
     int transactionCount = transactions.length;
     
     DateTime? lastTransactionDate;
@@ -28,10 +30,19 @@ class CustomerIntelligenceService {
 
     for (var t in transactions) {
       totalBusinessVolume += t.totalAmount;
+      final double txDue;
       if (t.outstandingAmount != null) {
-        totalOutstanding += t.outstandingAmount!;
+        txDue = t.outstandingAmount!;
       } else if (t.paymentStatus == PaymentStatus.pending) {
-        totalOutstanding += t.totalAmount;
+        txDue = t.totalAmount;
+      } else {
+        txDue = 0;
+      }
+      totalOutstanding += txDue;
+      if (t.isPurchase) {
+        payableOutstanding += txDue;
+      } else {
+        receivableOutstanding += txDue;
       }
 
       if (lastTransactionDate == null || t.date.isAfter(lastTransactionDate)) {
@@ -129,8 +140,13 @@ class CustomerIntelligenceService {
     if (totalOutstanding > (totalBusinessVolume / 12) * 0.6 && totalBusinessVolume > 0) {
       topRiskFactors.add("Outstanding balance exceeds 60% of average monthly volume");
     } else if (totalOutstanding > 0) {
-      topRiskFactors.add(
-          "₹${totalOutstanding.toStringAsFixed(0)} outstanding balance awaiting collection");
+      if (payableOutstanding > 0 && receivableOutstanding == 0) {
+        topRiskFactors.add(
+            "₹${totalOutstanding.toStringAsFixed(0)} payable balance awaiting supplier settlement");
+      } else {
+        topRiskFactors.add(
+            "₹${totalOutstanding.toStringAsFixed(0)} outstanding balance awaiting collection");
+      }
     }
     if (averagePaymentDelayDays > 30) {
       topRiskFactors.add("Average payment delay above 30 days");

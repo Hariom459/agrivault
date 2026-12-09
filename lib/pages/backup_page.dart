@@ -1,6 +1,7 @@
 import 'package:agrivault/providers/profile_provider.dart';
 import 'package:agrivault/services/backup_service.dart';
 import 'package:agrivault/utils/app_constants.dart';
+import 'package:agrivault/utils/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -187,23 +188,28 @@ class _BackupPageState extends State<BackupPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = AppStrings.of(context);
     final user = FirebaseAuth.instance.currentUser;
     final bool canRestore = _cloudMetadata != null && !_isActionRunning;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        title: Text('Backup & Restore', style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
+        title: Text(strings.backupRestore,
+            style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
         centerTitle: true,
       ),
       body: user == null
-          ? const Center(child: Text('Please log in to use Cloud Backup.'))
+          ? Center(
+              child: Text(strings.isHindi
+                  ? 'क्लाउड बैकअप के लिए कृपया लॉगिन करें।'
+                  : 'Please log in to use Cloud Backup.'))
           : SingleChildScrollView(
               padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _buildDashboardCard(),
+                  _buildDashboardCard(strings),
                   const SizedBox(height: 24),
                   
                   if (_isActionRunning)
@@ -219,7 +225,9 @@ class _BackupPageState extends State<BackupPage> {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         ),
                         icon: const Icon(Icons.backup_outlined, color: Colors.white),
-                        label: Text('Backup Now', style: GoogleFonts.inter(color: Colors.white, fontWeight: FontWeight.bold)),
+                        label: Text(strings.backupNowBtn,
+                            style: GoogleFonts.inter(
+                                color: Colors.white, fontWeight: FontWeight.bold)),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -233,7 +241,10 @@ class _BackupPageState extends State<BackupPage> {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         ),
                         icon: Icon(Icons.restore, color: canRestore ? kPrimary : Colors.grey),
-                        label: Text('Restore from Cloud', style: GoogleFonts.inter(color: canRestore ? kPrimary : Colors.grey, fontWeight: FontWeight.bold)),
+                        label: Text(strings.restoreBackupBtn,
+                            style: GoogleFonts.inter(
+                                color: canRestore ? kPrimary : Colors.grey,
+                                fontWeight: FontWeight.bold)),
                       ),
                     ),
                   ],
@@ -243,7 +254,7 @@ class _BackupPageState extends State<BackupPage> {
     );
   }
 
-  Widget _buildDashboardCard() {
+  Widget _buildDashboardCard(AppStrings strings) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -259,7 +270,12 @@ class _BackupPageState extends State<BackupPage> {
             children: [
               const Icon(Icons.cloud_done, color: kPrimary),
               const SizedBox(width: 8),
-              Text('Cloud Backup Status', style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.bold)),
+              Text(
+                  strings.isHindi
+                      ? 'क्लाउड बैकअप स्थिति'
+                      : 'Cloud Backup Status',
+                  style: GoogleFonts.inter(
+                      fontSize: 16, fontWeight: FontWeight.bold)),
             ],
           ),
           const Divider(height: 30),
@@ -268,11 +284,14 @@ class _BackupPageState extends State<BackupPage> {
           else if (_metadataError != null)
             Text(_metadataError!, style: GoogleFonts.inter(color: Colors.red, fontWeight: FontWeight.w500))
           else if (_cloudMetadata != null) ...[
-            _buildMetaRow('Last Backup', DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.parse(_cloudMetadata!['backupTimestamp']))),
-            _buildMetaRow('Backup Size', '${(_cloudMetadata!['sizeBytes'] / 1024).toStringAsFixed(1)} KB'),
-            _buildMetaRow('Transactions', '${_cloudMetadata!['transactionCount']}'),
-            _buildMetaRow('Parties', '${_cloudMetadata!['partyCount']}'),
-            _buildMetaRow('Schema Version', 'v${_cloudMetadata!['schemaVersion']}'),
+            _buildMetaRow(strings.isHindi ? 'अंतिम बैकअप' : 'Last Backup',
+                DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.parse(_cloudMetadata!['backupTimestamp']))),
+            _buildMetaRow(strings.isHindi ? 'आकार' : 'Backup Size',
+                '${(_cloudMetadata!['sizeBytes'] / 1024).toStringAsFixed(1)} KB'),
+            _buildMetaRow(strings.entries, '${_cloudMetadata!['transactionCount']}'),
+            _buildMetaRow(strings.partiesCountLabel, '${_cloudMetadata!['partyCount']}'),
+            _buildMetaRow(strings.isHindi ? 'स्कीमा संस्करण' : 'Schema Version',
+                'v${_cloudMetadata!['schemaVersion']}'),
           ]
         ],
       ),

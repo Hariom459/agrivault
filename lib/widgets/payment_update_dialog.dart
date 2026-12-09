@@ -1,6 +1,7 @@
 import 'package:agrivault/models/transaction_model.dart';
 import 'package:agrivault/services/payment_service.dart';
 import 'package:agrivault/utils/app_constants.dart';
+import 'package:agrivault/utils/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -185,6 +186,8 @@ class _PaymentUpdateDialogState extends State<PaymentUpdateDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = AppStrings.of(context);
+    final bool isPurchase = widget.transaction.isPurchase;
     final total = widget.transaction.totalAmount;
 
     return Dialog(
@@ -211,7 +214,7 @@ class _PaymentUpdateDialogState extends State<PaymentUpdateDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Update Payment',
+                          strings.updatePaymentTitle,
                           style: GoogleFonts.inter(
                             color: kPrimary,
                             fontSize: 16,
@@ -281,7 +284,7 @@ class _PaymentUpdateDialogState extends State<PaymentUpdateDialog> {
                 children: [
                   Expanded(
                     child: _ModeButton(
-                      label: 'Full Payment',
+                      label: strings.fullPaymentBtn,
                       icon: Icons.check_circle_outline,
                       selected: _mode == PaymentUpdateMode.fullPayment,
                       onTap: () =>
@@ -291,7 +294,7 @@ class _PaymentUpdateDialogState extends State<PaymentUpdateDialog> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: _ModeButton(
-                      label: 'Partial',
+                      label: strings.partialPaymentBtn,
                       icon: Icons.pie_chart_outline,
                       selected: _mode == PaymentUpdateMode.partialPayment,
                       onTap: () => setState(
@@ -311,11 +314,13 @@ class _PaymentUpdateDialogState extends State<PaymentUpdateDialog> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _Label('Amount Received This Payment (₹)'),
+                      _Label(isPurchase
+                          ? strings.amountPaidOutThisPayment
+                          : strings.amountReceivedThisPayment),
                       if (alreadyPaid > 0) ...[
                         const SizedBox(height: 3),
                         Text(
-                          'Already received: ₹${alreadyPaid.toStringAsFixed(0)}',
+                          '${isPurchase ? strings.paidOutLabel : strings.paidLabel}: ₹${alreadyPaid.toStringAsFixed(0)}',
                           style: GoogleFonts.inter(
                             fontSize: 11.5,
                             color: kSuccessGreen,
@@ -469,8 +474,8 @@ class _PaymentUpdateDialogState extends State<PaymentUpdateDialog> {
                           )
                         : Text(
                             _mode == PaymentUpdateMode.fullPayment
-                                ? 'Mark as Paid'
-                                : 'Save Partial Payment',
+                                ? strings.markAsPaidBtn
+                                : strings.savePaymentBtn,
                             style: GoogleFonts.inter(
                                 color: Colors.white,
                                 fontSize: 15,

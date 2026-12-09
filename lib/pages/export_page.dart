@@ -1,6 +1,7 @@
 import 'package:agrivault/models/transaction_model.dart';
 import 'package:agrivault/services/export_service.dart';
 import 'package:agrivault/utils/app_constants.dart';
+import 'package:agrivault/utils/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -139,6 +140,7 @@ class _ExportPageState extends State<ExportPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final strings = AppStrings.of(context);
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -146,7 +148,7 @@ class _ExportPageState extends State<ExportPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: Text(
-          'Export Data',
+          strings.exportData,
           style: GoogleFonts.inter(
               fontWeight: FontWeight.w700,
               color: theme.colorScheme.onSurface),
@@ -181,7 +183,9 @@ class _ExportPageState extends State<ExportPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _isCountLoading ? 'Counting...' : '$_previewCount transactions',
+                          _isCountLoading
+                              ? (strings.isHindi ? 'गिनती हो रही है...' : 'Counting...')
+                              : strings.entriesCount(_previewCount),
                           style: GoogleFonts.inter(
                             color: Colors.white,
                             fontSize: 22,
@@ -190,7 +194,9 @@ class _ExportPageState extends State<ExportPage> {
                           ),
                         ),
                         Text(
-                          'match your current filters',
+                          strings.isHindi
+                              ? 'वर्तमान फ़िल्टर से मेल खाते हैं'
+                              : 'match your current filters',
                           style: GoogleFonts.inter(
                             color: Colors.white.withValues(alpha: 0.75),
                             fontSize: 12.5,
@@ -213,7 +219,7 @@ class _ExportPageState extends State<ExportPage> {
             const SizedBox(height: 22),
 
             // ── Time filter ────────────────────────────────────
-            _SectionLabel('TIME PERIOD'),
+            _SectionLabel(strings.timePeriodLabel),
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
@@ -240,7 +246,7 @@ class _ExportPageState extends State<ExportPage> {
                       boxShadow: isDark ? [] : [kShadowSm],
                     ),
                     child: Text(
-                      preset.label,
+                      preset.localizedLabel(strings.isHindi),
                       style: GoogleFonts.inter(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -262,7 +268,7 @@ class _ExportPageState extends State<ExportPage> {
                 children: [
                   Expanded(
                     child: _DatePickerField(
-                      label: 'From',
+                      label: strings.from,
                       date: _customFrom,
                       onTap: () => _pickCustomDate(true),
                     ),
@@ -270,7 +276,7 @@ class _ExportPageState extends State<ExportPage> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: _DatePickerField(
-                      label: 'To',
+                      label: strings.to,
                       date: _customTo,
                       onTap: () => _pickCustomDate(false),
                     ),
@@ -282,14 +288,14 @@ class _ExportPageState extends State<ExportPage> {
             const SizedBox(height: 22),
 
             // ── Payment status filter ──────────────────────────
-            _SectionLabel('PAYMENT STATUS'),
+            _SectionLabel(strings.paymentStatusSectionLabel),
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
                 _StatusChip(
-                  label: 'All',
+                  label: strings.all,
                   selected: _filterPaymentStatus == null,
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                   onTap: () {
@@ -298,7 +304,7 @@ class _ExportPageState extends State<ExportPage> {
                   },
                 ),
                 _StatusChip(
-                  label: '✓ Paid',
+                  label: '✓ ${strings.paymentStatusLabel(PaymentStatus.paid)}',
                   selected: _filterPaymentStatus == PaymentStatus.paid,
                   color: kSuccessGreen,
                   onTap: () {
@@ -307,7 +313,8 @@ class _ExportPageState extends State<ExportPage> {
                   },
                 ),
                 _StatusChip(
-                  label: '⏳ Pending',
+                  label:
+                      '⏳ ${strings.paymentStatusLabel(PaymentStatus.pending)}',
                   selected: _filterPaymentStatus == PaymentStatus.pending,
                   color: const Color(0xFFF59E0B),
                   onTap: () {
@@ -317,7 +324,8 @@ class _ExportPageState extends State<ExportPage> {
                   },
                 ),
                 _StatusChip(
-                  label: '◑ Partial',
+                  label:
+                      '◑ ${strings.paymentStatusLabel(PaymentStatus.partiallyPaid)}',
                   selected:
                       _filterPaymentStatus == PaymentStatus.partiallyPaid,
                   color: const Color(0xFFE65100),
@@ -333,7 +341,7 @@ class _ExportPageState extends State<ExportPage> {
             const SizedBox(height: 22),
 
             // ── Grain type filter ──────────────────────────────
-            _SectionLabel('GRAIN TYPE'),
+            _SectionLabel(strings.grainTypeSectionLabel),
             const SizedBox(height: 10),
             _DropdownFilter(
               value: _filterGrainType ?? 'All Grains',
@@ -347,7 +355,7 @@ class _ExportPageState extends State<ExportPage> {
             const SizedBox(height: 16),
 
             // ── Payment method filter ──────────────────────────
-            _SectionLabel('PAYMENT METHOD'),
+            _SectionLabel(strings.paymentMethodSectionLabel),
             const SizedBox(height: 10),
             _DropdownFilter(
               value: _filterPaymentMethod ?? 'All Methods',
@@ -361,7 +369,7 @@ class _ExportPageState extends State<ExportPage> {
             const SizedBox(height: 28),
 
             // ── Export buttons ─────────────────────────────────
-            _SectionLabel('EXPORT FORMAT'),
+            _SectionLabel(strings.isHindi ? 'एक्सपोर्ट फ़ॉर्मेट' : 'EXPORT FORMAT'),
             const SizedBox(height: 12),
             if (_isExporting)
               const Padding(
@@ -375,7 +383,7 @@ class _ExportPageState extends State<ExportPage> {
                 children: [
                   Expanded(
                     child: _ExportButton(
-                      label: 'Export PDF',
+                      label: strings.exportPdfBtn,
                       icon: Icons.picture_as_pdf_outlined,
                       color: kDangerRed,
                       onTap: () => _onExport('PDF'),
@@ -384,7 +392,7 @@ class _ExportPageState extends State<ExportPage> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: _ExportButton(
-                      label: 'Export Excel',
+                      label: strings.exportExcelBtn,
                       icon: Icons.table_chart_outlined,
                       color: kSuccessGreen,
                       onTap: () => _onExport('Excel'),
@@ -440,6 +448,24 @@ enum _TimePreset {
   month,
   year,
   custom;
+
+  String localizedLabel(bool isHindi) {
+    if (!isHindi) return label;
+    switch (this) {
+      case _TimePreset.all:
+        return 'सभी समय';
+      case _TimePreset.today:
+        return 'आज';
+      case _TimePreset.week:
+        return 'इस सप्ताह';
+      case _TimePreset.month:
+        return 'इस महीने';
+      case _TimePreset.year:
+        return 'इस वर्ष';
+      case _TimePreset.custom:
+        return 'कस्टम';
+    }
+  }
 
   String get label {
     switch (this) {

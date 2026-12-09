@@ -165,19 +165,29 @@ WorkbookData _buildWorkbook(_IsolateData data) {
   filteredEvents.sort((a, b) => b.paymentDate.compareTo(a.paymentDate));
 
   // 4. Build Transactions Sheet
-  double totalTrade = 0;
-  double totalOutstanding = 0;
-  double totalCollected = 0;
+  double totalSalesTrade = 0;
+  double totalPurchaseTrade = 0;
+  double collectedInflow = 0;
+  double paidOutflow = 0;
+  double receivableOutstanding = 0;
+  double payableOutstanding = 0;
   double legacyCash = 0;
   double directEntryCash = 0;
 
   final List<Map<String, String>> txSheet = [];
   for (var t in filteredTransactions) {
     final paid = t.amountPaid ?? 0;
+    final due = t.outstandingAmount ?? 0;
     final baseline = t.legacyPaidBaseline ?? 0;
-    totalTrade += t.totalAmount;
-    totalCollected += paid;
-    totalOutstanding += (t.outstandingAmount ?? 0);
+    if (t.isPurchase) {
+      totalPurchaseTrade += t.totalAmount;
+      paidOutflow += paid;
+      payableOutstanding += due;
+    } else {
+      totalSalesTrade += t.totalAmount;
+      collectedInflow += paid;
+      receivableOutstanding += due;
+    }
     legacyCash += baseline;
 
     final eventCount = t.id != null ? (eventsByTransaction[t.id!]?.length ?? 0) : 0;
@@ -226,8 +236,10 @@ WorkbookData _buildWorkbook(_IsolateData data) {
   }
 
   // 6. Build Summary Sheet
+  final double totalTrade = totalSalesTrade + totalPurchaseTrade;
+  final double totalSettledAll = collectedInflow + paidOutflow;
   final double accountedCollected = legacyCash + ledgerCash + directEntryCash;
-  final double discrepancy = (totalCollected - accountedCollected).abs();
+  final double discrepancy = (totalSettledAll - accountedCollected).abs();
   final bool hasLedgerFilters = filter.paymentFromDate != null ||
       filter.paymentToDate != null ||
       (filter.paymentMethod != null && filter.paymentMethod!.isNotEmpty) ||
@@ -242,11 +254,36 @@ WorkbookData _buildWorkbook(_IsolateData data) {
 
   final List<Map<String, String>> summarySheet = [
     {'Metric': 'Total Trade Value', 'Value': totalTrade.toStringAsFixed(2)},
-    {'Metric': 'Total Collected', 'Value': totalCollected.toStringAsFixed(2)},
+    if (totalPurchaseTrade > 0.009)
+      {
+        'Metric': 'Sales & Cleaning Revenue (Inflow)',
+        'Value': totalSalesTrade.toStringAsFixed(2),
+      },
+    {'Metric': 'Total Collected', 'Value': collectedInflow.toStringAsFixed(2)},
     {
       'Metric': 'Total Outstanding',
-      'Value': totalOutstanding.toStringAsFixed(2),
+      'Value': receivableOutstanding.toStringAsFixed(2),
     },
+    if (totalPurchaseTrade > 0.009) ...[
+      {'Metric': '', 'Value': ''},
+      {'Metric': 'PURCHASES & PAYABLES (CASH OUT)', 'Value': ''},
+      {
+        'Metric': 'Grain Purchases Value',
+        'Value': totalPurchaseTrade.toStringAsFixed(2),
+      },
+      {
+        'Metric': 'Cash Paid Out (Purchases)',
+        'Value': paidOutflow.toStringAsFixed(2),
+      },
+      {
+        'Metric': 'Outstanding Payable (To Pay)',
+        'Value': payableOutstanding.toStringAsFixed(2),
+      },
+      {
+        'Metric': 'Net Cash Flow (Collected - Paid Out)',
+        'Value': (collectedInflow - paidOutflow).toStringAsFixed(2),
+      },
+    ],
     {'Metric': '', 'Value': ''},
     {'Metric': 'COLLECTION BREAKDOWN & AUDIT', 'Value': ''},
     {

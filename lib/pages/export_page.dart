@@ -4,11 +4,9 @@ import 'package:agrivault/utils/app_constants.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
 
-/// Foundation UI for transaction export.
-///
-/// The filter engine is fully functional — live preview count is accurate.
-/// PDF and Excel export are stubs for future implementation.
+/// Transaction export screen with live filter preview, PDF & Excel generation.
 class ExportPage extends StatefulWidget {
   const ExportPage({super.key});
 
@@ -28,9 +26,10 @@ class _ExportPageState extends State<ExportPage> {
   String? _filterGrainType;
   String? _filterPaymentMethod;
 
-  // ── Preview state ──────────────────────────────────────────────
+  // ── Preview & export state ─────────────────────────────────────
   int _previewCount = 0;
   bool _isCountLoading = false;
+  bool _isExporting = false;
 
   static const List<String> _grainTypes = [
     'All Grains',
@@ -107,20 +106,33 @@ class _ExportPageState extends State<ExportPage> {
     }
   }
 
-  void _onExport(String format) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '$format export is coming in the next release. '
-          '$_previewCount transactions are ready to export.',
-          style: GoogleFonts.inter(fontSize: 13),
+  Future<void> _onExport(String format) async {
+    if (_isExporting) return;
+    setState(() => _isExporting = true);
+    try {
+      final file = format == 'PDF'
+          ? await _exportService.exportToPdf(_currentFilter)
+          : await _exportService.exportToExcel(_currentFilter);
+      if (!mounted) return;
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        text: 'AgriVault $format Report ($_previewCount transactions)',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Export failed: $e',
+            style: GoogleFonts.inter(fontSize: 13),
+          ),
+          backgroundColor: kDangerRed,
+          behavior: SnackBarBehavior.floating,
         ),
-        backgroundColor: kPrimary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        duration: const Duration(seconds: 4),
-      ),
-    );
+      );
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
+    }
   }
 
   @override
@@ -351,31 +363,39 @@ class _ExportPageState extends State<ExportPage> {
             // ── Export buttons ─────────────────────────────────
             _SectionLabel('EXPORT FORMAT'),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _ExportButton(
-                    label: 'Export PDF',
-                    icon: Icons.picture_as_pdf_outlined,
-                    color: kDangerRed,
-                    onTap: () => _onExport('PDF'),
-                  ),
+            if (_isExporting)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(
+                  child: CircularProgressIndicator(color: kPrimary),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _ExportButton(
-                    label: 'Export Excel',
-                    icon: Icons.table_chart_outlined,
-                    color: kSuccessGreen,
-                    onTap: () => _onExport('Excel'),
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: _ExportButton(
+                      label: 'Export PDF',
+                      icon: Icons.picture_as_pdf_outlined,
+                      color: kDangerRed,
+                      onTap: () => _onExport('PDF'),
+                    ),
                   ),
-                ),
-              ],
-            ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _ExportButton(
+                      label: 'Export Excel',
+                      icon: Icons.table_chart_outlined,
+                      color: kSuccessGreen,
+                      onTap: () => _onExport('Excel'),
+                    ),
+                  ),
+                ],
+              ),
 
             const SizedBox(height: 16),
 
-            // ── Coming soon note ───────────────────────────────
+            // ── Export info note ───────────────────────────────
             Container(
               padding:
                   const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -391,8 +411,7 @@ class _ExportPageState extends State<ExportPage> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'PDF and Excel export are coming in the next release. '
-                      'Your filters and data are already prepared.',
+                      'Generates a formatted PDF report or 3-sheet Excel (.xlsx) workbook with Summary, Transactions, and Payment Ledger.',
                       style: GoogleFonts.inter(
                         fontSize: 12.5,
                         color: Theme.of(context)
@@ -647,7 +666,7 @@ class _ExportButton extends StatelessWidget {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
-                'Coming Soon',
+                'Ready to Share',
                 style: GoogleFonts.inter(
                   color: color,
                   fontSize: 9.5,

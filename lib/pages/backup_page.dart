@@ -1,9 +1,11 @@
+import 'package:agrivault/providers/profile_provider.dart';
 import 'package:agrivault/services/backup_service.dart';
 import 'package:agrivault/utils/app_constants.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:provider/provider.dart';
 
 class BackupPage extends StatefulWidget {
   const BackupPage({super.key});
@@ -27,6 +29,7 @@ class _BackupPageState extends State<BackupPage> {
   }
 
   Future<void> _loadDashboardData() async {
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
       _metadataError = null;
@@ -34,11 +37,13 @@ class _BackupPageState extends State<BackupPage> {
 
     try {
       final meta = await _backupService.getCloudBackupMetadata();
+      if (!mounted) return;
       setState(() {
         _cloudMetadata = meta;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _metadataError = e.toString().contains('No backup found') 
             ? 'No cloud backup exists yet.' 
@@ -107,6 +112,9 @@ class _BackupPageState extends State<BackupPage> {
     try {
       await _backupService.restoreFromCloud();
       if (mounted) {
+        await context.read<ProfileProvider>().loadProfile();
+        await _loadDashboardData();
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Restore successful!', style: GoogleFonts.inter()),

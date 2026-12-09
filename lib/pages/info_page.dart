@@ -325,9 +325,11 @@ class _InfoPageState extends State<InfoPage> {
     final googlePhotoUrl = _authService.currentUser?.photoURL;
     ImageProvider imageProvider;
 
-    if (_newProfileImageFile != null) {
+    if (_newProfileImageFile != null && _newProfileImageFile!.existsSync()) {
       imageProvider = FileImage(_newProfileImageFile!);
-    } else if (_savedImagePath != null && _savedImagePath!.isNotEmpty) {
+    } else if (_savedImagePath != null &&
+        _savedImagePath!.isNotEmpty &&
+        File(_savedImagePath!).existsSync()) {
       imageProvider = FileImage(File(_savedImagePath!));
     } else if (googlePhotoUrl != null) {
       imageProvider = NetworkImage(googlePhotoUrl);

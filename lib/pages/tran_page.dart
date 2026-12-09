@@ -1,6 +1,7 @@
 import 'package:agrivault/models/transaction_model.dart';
 import 'package:agrivault/services/database_helper.dart';
 import 'package:agrivault/services/payment_service.dart';
+import 'package:agrivault/widgets/app_back_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:animated_custom_dropdown/custom_dropdown.dart';
@@ -11,13 +12,15 @@ import 'package:agrivault/utils/app_constants.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class TransactionPage extends StatefulWidget {
-  final void Function(Transaction) onSave;
+  final Future<void> Function(Transaction) onSave;
   final TransactionMode mode;
+  final Transaction? existingTransaction;
 
   const TransactionPage({
     super.key,
     required this.onSave,
     this.mode = TransactionMode.general,
+    this.existingTransaction,
   });
 
   @override
@@ -25,7 +28,10 @@ class TransactionPage extends StatefulWidget {
 }
 
 class _TransactionPageState extends State<TransactionPage> {
+  static const String _customGrainOption = 'Other (Custom)';
+
   final TextEditingController customerNameController = TextEditingController();
+  final TextEditingController customGrainController = TextEditingController();
   final TextEditingController quantityController = TextEditingController();
   final TextEditingController chargesController = TextEditingController();
   final TextEditingController labourQtyController = TextEditingController();
@@ -37,9 +43,11 @@ class _TransactionPageState extends State<TransactionPage> {
   final TextEditingController medAmtController = TextEditingController();
   final TextEditingController transactionNoteController = TextEditingController();
   bool _showPaymentNotes = false;
+  bool _isSaving = false;
   double totalAmount = 0;
   String selectedGrain = "Grain type";
   String selectedPayment = "Select";
+  TradeDirection _tradeDirection = TradeDirection.sale;
   List<String> customerSuggestions = [];
   final grains = const [
     "Wheat (गेहूँ)",
@@ -48,11 +56,13 @@ class _TransactionPageState extends State<TransactionPage> {
     "Chickpeas (चना)",
     "Pearl Millet (बाजरा)",
     "Maize (मक्का)",
-    "Soybean (सोयाबीन)"
+    "Soybean (सोयाबीन)",
+    _customGrainOption,
   ];
   final payments = const ["Cash", "Cheque", "Online", "Credit"];
 
   bool get isCleaningWork => widget.mode == TransactionMode.cleaningPackaging;
+  bool get isEditing => widget.existingTransaction != null;
 
   CustomDropdownDecoration _dropdownDecoration(BuildContext context) {
     final theme = Theme.of(context);
@@ -88,12 +98,60 @@ class _TransactionPageState extends State<TransactionPage> {
   @override
   void initState() {
     super.initState();
+    _prefillIfEditing();
     _loadCustomerSuggestions();
+  }
+
+  void _prefillIfEditing() {
+    final tx = widget.existingTransaction;
+    if (tx == null) return;
+
+    customerNameController.text = tx.customerName;
+    if (grains.contains(tx.grainType) && tx.grainType != _customGrainOption) {
+      selectedGrain = tx.grainType;
+    } else {
+      selectedGrain = _customGrainOption;
+      customGrainController.text = tx.grainType;
+    }
+    quantityController.text = tx.quantity == tx.quantity.toInt()
+        ? tx.quantity.toInt().toString()
+        : tx.quantity.toString();
+    if (tx.chargesPerQuintal != null) {
+      chargesController.text = tx.chargesPerQuintal == tx.chargesPerQuintal!.toInt()
+          ? tx.chargesPerQuintal!.toInt().toString()
+          : tx.chargesPerQuintal.toString();
+    }
+    if (payments.contains(tx.paymentMethod)) {
+      selectedPayment = tx.paymentMethod;
+    }
+    if (tx.tradeDirection != null) {
+      _tradeDirection = tx.tradeDirection!;
+    }
+    if (tx.labourQty != null) {
+      labourQtyController.text = tx.labourQty == tx.labourQty!.toInt()
+          ? tx.labourQty!.toInt().toString()
+          : tx.labourQty.toString();
+    }
+    if (tx.labourAmt != null) {
+      labourAmtController.text = tx.labourAmt == tx.labourAmt!.toInt()
+          ? tx.labourAmt!.toInt().toString()
+          : tx.labourAmt.toString();
+    }
+    if (tx.ppBags != null) ppBagsController.text = tx.ppBags.toString();
+    if (tx.ppAmt != null) ppAmtController.text = tx.ppAmt.toString();
+    if (tx.medBalls != null) medBallsController.text = tx.medBalls.toString();
+    if (tx.medAmt != null) medAmtController.text = tx.medAmt.toString();
+    if (tx.transactionNote != null && tx.transactionNote!.isNotEmpty) {
+      transactionNoteController.text = tx.transactionNote!;
+      _showPaymentNotes = true;
+    }
+    totalAmount = tx.totalAmount;
   }
 
   @override
   void dispose() {
     customerNameController.dispose();
+    customGrainController.dispose();
     quantityController.dispose();
     chargesController.dispose();
     labourQtyController.dispose();
@@ -136,10 +194,20 @@ class _TransactionPageState extends State<TransactionPage> {
     });
   }
 
-  void _saveTransaction() {
-    if (customerNameController.text.isEmpty ||
+  Future<void> _saveTransaction() async {
+    if (_isSaving) return;
+
+    final customerName = customerNameController.text.trim();
+    final qty = double.tryParse(quantityController.text.trim()) ?? 0.0;
+    final resolvedGrain = selectedGrain == _customGrainOption
+        ? customGrainController.text.trim()
+        : selectedGrain;
+
+    if (customerName.isEmpty ||
         selectedGrain == "Grain type" ||
-        quantityController.text.isEmpty ||
+        resolvedGrain.isEmpty ||
+        quantityController.text.trim().isEmpty ||
+        qty <= 0 ||
         selectedPayment == "Select") {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('Please fill all required fields.'),
@@ -147,59 +215,85 @@ class _TransactionPageState extends State<TransactionPage> {
       return;
     }
 
+    // Ensure total reflects any entered extra charges before saving
+    calculateTotal();
+
+    setState(() => _isSaving = true);
+
     final profileProvider =
         Provider.of<ProfileProvider>(context, listen: false);
 
-    // ── Payment tracking: auto-assign status based on payment method ──
-    // Credit → pending (payment not yet received)
-    // Cash / Cheque / Online → paid (received at time of entry)
+    final existing = widget.existingTransaction;
     final now = DateTime.now();
-    final payStatus = PaymentService.initialStatusForMethod(selectedPayment);
-    final amtPaid = PaymentService.initialAmountPaid(selectedPayment, totalAmount);
-    final outstanding = PaymentService.initialOutstandingAmount(selectedPayment, totalAmount);
+    final payStatus = existing?.paymentStatus ??
+        PaymentService.initialStatusForMethod(selectedPayment);
+    final amtPaid = existing?.amountPaid ??
+        PaymentService.initialAmountPaid(selectedPayment, totalAmount);
+    final outstanding = existing?.outstandingAmount ??
+        PaymentService.initialOutstandingAmount(selectedPayment, totalAmount);
     final transactionNote = transactionNoteController.text.trim().isEmpty
         ? null
         : transactionNoteController.text.trim();
 
     final newTransaction = Transaction(
+      id: existing?.id,
+      partyId: existing?.partyId,
       mode: widget.mode,
-      customerName: customerNameController.text,
-      grainType: selectedGrain,
-      quantity: double.tryParse(quantityController.text) ?? 0.0,
+      tradeDirection: widget.mode == TransactionMode.grainTrade
+          ? _tradeDirection
+          : null,
+      customerName: customerName,
+      grainType: resolvedGrain,
+      quantity: qty,
       paymentMethod: selectedPayment,
       totalAmount: totalAmount,
-      date: now,
+      date: existing?.date ?? now,
       labourQty: widget.mode == TransactionMode.grainTrade ? double.tryParse(labourQtyController.text) : null,
       labourAmt: widget.mode == TransactionMode.grainTrade ? double.tryParse(labourAmtController.text) : null,
       ppBags: int.tryParse(ppBagsController.text),
       ppAmt: int.tryParse(ppAmtController.text),
       medBalls: int.tryParse(medBallsController.text),
       medAmt: int.tryParse(medAmtController.text),
-      userName: profileProvider.displayName,
-      companyName: profileProvider.companyName,
-      userProfileImagePath: profileProvider.profileImagePath,
+      userName: existing?.userName ?? profileProvider.displayName,
+      companyName: existing?.companyName ?? profileProvider.companyName,
+      userProfileImagePath: existing?.userProfileImagePath ?? profileProvider.profileImagePath,
       chargesPerQuintal: double.tryParse(chargesController.text),
       // Payment tracking fields
       paymentStatus: payStatus,
       amountPaid: amtPaid,
       outstandingAmount: outstanding,
-      paymentReceivedDate: payStatus == PaymentStatus.paid ? now : null,
-      paymentNotes: null, // Legacy field, no longer populated on creation
+      legacyPaidBaseline: existing?.legacyPaidBaseline,
+      paymentReceivedDate: existing?.paymentReceivedDate ??
+          (payStatus == PaymentStatus.paid ? now : null),
+      paymentNotes: existing?.paymentNotes,
       transactionNote: transactionNote,
       // Audit trail
-      createdAt: now,
+      createdAt: existing?.createdAt ?? now,
       updatedAt: now,
-      paymentReceivedAt: payStatus == PaymentStatus.paid ? now : null,
+      paymentReceivedAt: existing?.paymentReceivedAt ??
+          (payStatus == PaymentStatus.paid ? now : null),
     );
-    widget.onSave(newTransaction);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Transaction Saved Successfully!'),
-        backgroundColor: Colors.green));
-    Navigator.pop(context);
+
+    try {
+      await widget.onSave(newTransaction);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(isEditing
+              ? 'Transaction Updated Successfully!'
+              : 'Transaction Saved Successfully!'),
+          backgroundColor: Colors.green));
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Failed to save transaction: $e'),
+          backgroundColor: Colors.red));
+    }
   }
 
-  void showMoreOptionsModal(BuildContext context) {
-    showDialog(
+  Future<void> showMoreOptionsModal(BuildContext context) async {
+    await showDialog(
       context: context,
       builder: (_) => Dialog(
         backgroundColor: Colors.transparent,
@@ -276,6 +370,7 @@ class _TransactionPageState extends State<TransactionPage> {
         ),
       ),
     );
+    if (mounted) calculateTotal();
   }
 
   @override
@@ -286,18 +381,17 @@ class _TransactionPageState extends State<TransactionPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         automaticallyImplyLeading: false,
-        title: Text(widget.mode.label,
-            style: GoogleFonts.inter(
-                fontSize: 22,
-                fontWeight: FontWeight.w600,
-                color: Theme.of(context).colorScheme.onSurface)),
+        title: Text(
+          isEditing ? 'Edit ${widget.mode.label}' : widget.mode.label,
+          style: GoogleFonts.inter(
+              fontSize: 20,
+              fontWeight: FontWeight.w600,
+              color: Theme.of(context).colorScheme.onSurface),
+        ),
         centerTitle: true,
-        leading: GestureDetector(
-          onTap: () => Navigator.pop(context),
-          child: Padding(
-            padding: const EdgeInsets.only(left: 16),
-            child: Image.asset('lib/assets/back_arrow.png', width: 24),
-          ),
+        leading: const Padding(
+          padding: EdgeInsets.only(left: 16, top: 8, bottom: 8),
+          child: AppBackButton(),
         ),
         actions: [
           Consumer<ProfileProvider>(
@@ -328,6 +422,36 @@ class _TransactionPageState extends State<TransactionPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.mode == TransactionMode.grainTrade) ...[
+              const StyledLabel(text: "Trade Type"),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: _TradeDirectionPill(
+                      label: 'Sale (Sell Stock)',
+                      icon: Icons.arrow_upward_rounded,
+                      selected: _tradeDirection == TradeDirection.sale,
+                      accent: kSuccessGreen,
+                      onTap: () => setState(
+                          () => _tradeDirection = TradeDirection.sale),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _TradeDirectionPill(
+                      label: 'Purchase (Buy)',
+                      icon: Icons.arrow_downward_rounded,
+                      selected: _tradeDirection == TradeDirection.purchase,
+                      accent: kPrimary,
+                      onTap: () => setState(
+                          () => _tradeDirection = TradeDirection.purchase),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+            ],
             StyledLabel(
                 text: isCleaningWork
                     ? "Farmer / Customer Name"
@@ -354,6 +478,13 @@ class _TransactionPageState extends State<TransactionPage> {
               },
               decoration: _dropdownDecoration(context),
             ),
+            if (selectedGrain == _customGrainOption) ...[
+              const SizedBox(height: 10),
+              StyledTextField(
+                controller: customGrainController,
+                hint: 'Enter grain name (e.g., Paddy, Mustard)',
+              ),
+            ],
             const SizedBox(height: 18),
             Row(
               children: [
@@ -462,7 +593,7 @@ class _TransactionPageState extends State<TransactionPage> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFFBF7),
+                      color: Theme.of(context).cardColor,
                       border: Border.all(color: kPrimary),
                       borderRadius: BorderRadius.circular(18),
                     ),
@@ -532,10 +663,74 @@ class _TransactionPageState extends State<TransactionPage> {
             StyledTotalRow(amount: totalAmount),
             const SizedBox(height: 24),
             StyledActionButton(
-                label: "Save",
+                label: isEditing ? "Update" : "Save",
                 iconAsset: 'lib/assets/save.png',
+                isLoading: _isSaving,
                 onPressed: _saveTransaction),
             const SizedBox(height: 20),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TradeDirectionPill extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final Color accent;
+  final VoidCallback onTap;
+
+  const _TradeDirectionPill({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.accent,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+        decoration: BoxDecoration(
+          color: selected ? accent.withValues(alpha: 0.14) : theme.cardColor,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? accent : kPrimary.withValues(alpha: 0.22),
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: selected
+                  ? accent
+                  : theme.colorScheme.onSurface.withValues(alpha: 0.50),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.inter(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: selected
+                      ? accent
+                      : theme.colorScheme.onSurface.withValues(alpha: 0.65),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -658,9 +853,6 @@ class _CustomerNameAutocompleteState extends State<CustomerNameAutocomplete> {
               color: Theme.of(context).colorScheme.onSurface,
               fontSize: 15,
             ),
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z\s]')),
-            ],
             decoration: styledInputDecoration(context, widget.hint).copyWith(
               suffixIcon: const Icon(
                 Icons.person_search_outlined,

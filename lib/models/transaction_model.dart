@@ -86,11 +86,49 @@ TransactionMode transactionModeFromStorage(String? value) {
   }
 }
 
+// ── Trade Direction Enum (for Grain Trade) ────────────────────────
+enum TradeDirection {
+  sale,
+  purchase,
+}
+
+extension TradeDirectionLabel on TradeDirection {
+  String get label {
+    switch (this) {
+      case TradeDirection.sale:
+        return 'Sale';
+      case TradeDirection.purchase:
+        return 'Purchase';
+    }
+  }
+
+  String get storageValue {
+    switch (this) {
+      case TradeDirection.sale:
+        return 'sale';
+      case TradeDirection.purchase:
+        return 'purchase';
+    }
+  }
+}
+
+TradeDirection? tradeDirectionFromStorage(String? value) {
+  switch (value) {
+    case 'sale':
+      return TradeDirection.sale;
+    case 'purchase':
+      return TradeDirection.purchase;
+    default:
+      return null;
+  }
+}
+
 // ── Transaction Model ─────────────────────────────────────────────
 class Transaction {
   final int? id;
   final int? partyId;
   final TransactionMode mode;
+  final TradeDirection? tradeDirection;
 
   // Core fields
   final String customerName;
@@ -157,6 +195,7 @@ class Transaction {
     this.id,
     this.partyId,
     this.mode = TransactionMode.general,
+    this.tradeDirection,
     required this.customerName,
     required this.grainType,
     required num quantity,
@@ -197,6 +236,7 @@ class Transaction {
     int? id,
     int? partyId,
     TransactionMode? mode,
+    TradeDirection? tradeDirection,
     String? customerName,
     String? grainType,
     double? quantity,
@@ -228,6 +268,7 @@ class Transaction {
       id: id ?? this.id,
       partyId: partyId ?? this.partyId,
       mode: mode ?? this.mode,
+      tradeDirection: tradeDirection ?? this.tradeDirection,
       customerName: customerName ?? this.customerName,
       grainType: grainType ?? this.grainType,
       quantity: quantity ?? this.quantity,
@@ -262,6 +303,7 @@ class Transaction {
         'id': id,
         'partyId': partyId,
         'operationType': mode.storageValue,
+        'tradeDirection': tradeDirection?.storageValue,
         'customerName': customerName,
         'grainType': grainType,
         'quantity': quantity,
@@ -296,6 +338,7 @@ class Transaction {
       id: json['id'] as int?,
       partyId: json['partyId'] as int?,
       mode: transactionModeFromStorage(json['operationType'] as String?),
+      tradeDirection: tradeDirectionFromStorage(json['tradeDirection'] as String?),
       customerName: json['customerName'] as String,
       grainType: json['grainType'] as String,
       quantity: (json['quantity'] as num).toDouble(),

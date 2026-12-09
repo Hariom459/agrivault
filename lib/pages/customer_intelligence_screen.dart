@@ -58,9 +58,11 @@ class _CustomerIntelligenceScreenState extends State<CustomerIntelligenceScreen>
                     children: [
                       _buildHeaderCard(theme).animate().fade(duration: 400.ms).slideY(begin: 0.05, curve: Curves.easeOutCubic),
                       const SizedBox(height: 16),
-                      _buildMetricsCard(theme).animate().fade(duration: 400.ms, delay: 100.ms).slideY(begin: 0.05, curve: Curves.easeOutCubic),
+                      _buildBreakdownCard(theme).animate().fade(duration: 400.ms, delay: 75.ms).slideY(begin: 0.05, curve: Curves.easeOutCubic),
                       const SizedBox(height: 16),
-                      _buildRiskFactorsCard(theme).animate().fade(duration: 400.ms, delay: 200.ms).slideY(begin: 0.05, curve: Curves.easeOutCubic),
+                      _buildMetricsCard(theme).animate().fade(duration: 400.ms, delay: 120.ms).slideY(begin: 0.05, curve: Curves.easeOutCubic),
+                      const SizedBox(height: 16),
+                      _buildRiskFactorsCard(theme).animate().fade(duration: 400.ms, delay: 180.ms).slideY(begin: 0.05, curve: Curves.easeOutCubic),
                     ],
                   ),
                 ),
@@ -118,8 +120,103 @@ class _CustomerIntelligenceScreenState extends State<CustomerIntelligenceScreen>
               ),
             ),
           ),
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: statusColor.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: statusColor.withValues(alpha: 0.18)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.info_outline_rounded, size: 17, color: statusColor),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _score!.statusReason,
+                    style: GoogleFonts.inter(
+                      fontSize: 12.5,
+                      height: 1.45,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.80),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _buildBreakdownCard(ThemeData theme) {
+    return AgriCard(
+      radius: 14,
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Score Breakdown',
+            style: GoogleFonts.inter(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+          const SizedBox(height: 14),
+          _buildScoreBar(theme, 'Payment Discipline', _score!.paymentDisciplinePoints, 40, kSuccessGreen),
+          const SizedBox(height: 10),
+          _buildScoreBar(theme, 'Business Volume', _score!.revenuePoints, 30, kPrimary),
+          const SizedBox(height: 10),
+          _buildScoreBar(theme, 'Order Frequency', _score!.frequencyPoints, 20, kPrimaryDeep),
+          const SizedBox(height: 10),
+          _buildScoreBar(theme, 'Relationship Age', _score!.relationshipPoints, 10, Colors.blueGrey),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildScoreBar(ThemeData theme, String label, int points, int maxPoints, Color color) {
+    final ratio = maxPoints > 0 ? (points / maxPoints).clamp(0.0, 1.0) : 0.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              label,
+              style: GoogleFonts.inter(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.78),
+              ),
+            ),
+            Text(
+              '$points / $maxPoints',
+              style: GoogleFonts.inter(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: LinearProgressIndicator(
+            value: ratio,
+            minHeight: 6,
+            backgroundColor: color.withValues(alpha: 0.12),
+            valueColor: AlwaysStoppedAnimation<Color>(color),
+          ),
+        ),
+      ],
     );
   }
 

@@ -6,9 +6,9 @@ import 'package:agrivault/pages/export_page.dart';
 import 'package:agrivault/pages/first_page.dart';
 import 'package:agrivault/pages/forget_password_page.dart';
 import 'package:agrivault/pages/history_page.dart';
-import 'package:agrivault/pages/home_page.dart';
 import 'package:agrivault/pages/info_page.dart';
 import 'package:agrivault/pages/login_page.dart';
+import 'package:agrivault/pages/main_shell.dart';
 import 'package:agrivault/pages/party_directory_page.dart';
 import 'package:agrivault/pages/register_page.dart';
 import 'package:agrivault/pages/settings_info_page.dart';
@@ -17,10 +17,12 @@ import 'package:agrivault/pages/tran_page.dart';
 import 'package:agrivault/pages/transaction_details_page.dart';
 import 'package:agrivault/pages/customer_intelligence_screen.dart';
 import 'package:agrivault/pages/market_insights_screen.dart';
+import 'package:agrivault/providers/locale_provider.dart';
 import 'package:agrivault/providers/profile_provider.dart';
 import 'package:agrivault/providers/theme_provider.dart';
 import 'package:agrivault/services/auth_service.dart';
 import 'package:agrivault/services/database_helper.dart';
+import 'package:agrivault/services/sync_service.dart';
 import 'package:agrivault/theme/app_theme.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -42,6 +44,8 @@ class MyApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(create: (context) => ProfileProvider()),
         ChangeNotifierProvider(create: (context) => ThemeProvider()),
+        ChangeNotifierProvider(create: (context) => LocaleProvider()),
+        ChangeNotifierProvider.value(value: SyncService()),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, themeProvider, child) => MaterialApp(
@@ -56,7 +60,7 @@ class MyApp extends StatelessWidget {
             '/login': (context) => const LoginPage(),
             '/register': (context) => const RegisterPage(),
             '/forget_password': (context) => const ForgetPasswordPage(),
-            '/home': (context) => const HomePage(),
+            '/home': (context) => const MainShell(),
             '/history': (context) => const HistoryPage(),
             '/analytics': (context) => const AnalyticsPage(),
             '/parties': (context) => const PartyDirectoryPage(),
@@ -107,6 +111,18 @@ class MyApp extends StatelessWidget {
                 builder: (context) => CustomerIntelligenceScreen(partyId: partyId),
               );
             }
+            if (settings.name == '/edit_transaction') {
+              final transaction = settings.arguments as Transaction;
+              return MaterialPageRoute(
+                builder: (context) => TransactionPage(
+                  mode: transaction.mode,
+                  existingTransaction: transaction,
+                  onSave: (updated) async {
+                    await DatabaseHelper().updateTransaction(updated);
+                  },
+                ),
+              );
+            }
             return null;
           },
         ),
@@ -129,7 +145,7 @@ class AuthWrapper extends StatelessWidget {
           );
         }
         if (snapshot.hasData) {
-          return const HomePage();
+          return const MainShell();
         }
         return const FirstPage();
       },

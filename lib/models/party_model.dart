@@ -58,6 +58,8 @@ class Party {
   final DateTime lastSeenAt;
   final int transactionCount;
   final double totalAmount;
+  final bool hasGrainTrade;
+  final bool hasCleaningWork;
 
   Party({
     this.id,
@@ -71,6 +73,8 @@ class Party {
     required this.lastSeenAt,
     this.transactionCount = 0,
     this.totalAmount = 0,
+    this.hasGrainTrade = false,
+    this.hasCleaningWork = false,
   });
 
   factory Party.fromMap(Map<String, dynamic> map) {
@@ -86,6 +90,8 @@ class Party {
       lastSeenAt: DateTime.parse(map['lastSeenAt'] as String),
       transactionCount: (map['transactionCount'] as int?) ?? 0,
       totalAmount: ((map['totalAmount'] as num?) ?? 0).toDouble(),
+      hasGrainTrade: ((map['hasGrainTrade'] as num?) ?? 0) > 0,
+      hasCleaningWork: ((map['hasCleaningWork'] as num?) ?? 0) > 0,
     );
   }
 

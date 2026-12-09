@@ -2,6 +2,7 @@ import 'package:agrivault/services/auth_service.dart';
 import 'package:agrivault/utils/app_constants.dart';
 import 'package:agrivault/widgets/app_back_button.dart';
 import 'package:agrivault/widgets/logo_header.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -68,16 +69,32 @@ class _ForgetPasswordPageState extends State<ForgetPasswordPage>
     }
 
     setState(() => _isLoading = true);
-    await _authService.sendPasswordResetEmail(email);
-
-    if (!mounted) return;
-    setState(() => _isLoading = false);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-          content: Text('Reset link sent. Check your email inbox.')),
-    );
-    Navigator.pop(context);
+    try {
+      await _authService.sendPasswordResetEmail(email);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Reset link sent. Check your email inbox.')),
+      );
+      Navigator.pop(context);
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      final msg = e.code == 'invalid-email'
+          ? 'Please enter a valid email address.'
+          : e.code == 'user-not-found'
+              ? 'No account found with that email.'
+              : (e.message ?? 'Could not send reset link. Please try again.');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override

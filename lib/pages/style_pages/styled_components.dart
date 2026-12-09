@@ -195,12 +195,14 @@ class StyledActionButton extends StatefulWidget {
   final String label;
   final String iconAsset;
   final VoidCallback onPressed;
+  final bool isLoading;
 
   const StyledActionButton({
     super.key,
     required this.label,
     required this.iconAsset,
     required this.onPressed,
+    this.isLoading = false,
   });
 
   @override
@@ -213,11 +215,13 @@ class _StyledActionButtonState extends State<StyledActionButton> {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) {
-        setState(() => _pressed = false);
-        widget.onPressed();
-      },
+      onTapDown: widget.isLoading ? null : (_) => setState(() => _pressed = true),
+      onTapUp: widget.isLoading
+          ? null
+          : (_) {
+              setState(() => _pressed = false);
+              widget.onPressed();
+            },
       onTapCancel: () => setState(() => _pressed = false),
       child: AnimatedScale(
         scale: _pressed ? 0.97 : 1.0,
@@ -236,21 +240,32 @@ class _StyledActionButtonState extends State<StyledActionButton> {
           child: SizedBox(
             width: double.infinity,
             height: 54,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Image.asset(widget.iconAsset, width: 20, color: Colors.white),
-                const SizedBox(width: 10),
-                Text(
-                  widget.label,
-                  style: GoogleFonts.inter(
-                    color: Colors.white,
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w600,
+            child: widget.isLoading
+                ? const Center(
+                    child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2.2,
+                      ),
+                    ),
+                  )
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Image.asset(widget.iconAsset, width: 20, color: Colors.white),
+                      const SizedBox(width: 10),
+                      Text(
+                        widget.label,
+                        style: GoogleFonts.inter(
+                          color: Colors.white,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
         ),
       ),

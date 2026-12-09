@@ -1,12 +1,18 @@
-import 'dart:io';
+import 'dart:async';
 import 'package:agrivault/models/transaction_model.dart';
 import 'package:agrivault/pages/outstanding_payments_sheet.dart';
+import 'package:agrivault/providers/locale_provider.dart';
+import 'package:agrivault/providers/profile_provider.dart';
 import 'package:agrivault/providers/theme_provider.dart';
 import 'package:agrivault/services/auth_service.dart';
 import 'package:agrivault/services/database_helper.dart';
+import 'package:agrivault/services/sync_service.dart';
 import 'package:agrivault/utils/app_constants.dart';
+import 'package:agrivault/utils/app_strings.dart';
 import 'package:agrivault/widgets/agri_card.dart';
+import 'package:agrivault/widgets/grain_refresh_loader.dart';
 import 'package:agrivault/widgets/shimmer_card.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -15,7 +21,14 @@ import 'package:settings_ui/settings_ui.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  final VoidCallback? onDataMutated;
+  final ValueListenable<int>? refreshNotifier;
+
+  const HomePage({
+    super.key,
+    this.onDataMutated,
+    this.refreshNotifier,
+  });
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -28,8 +41,8 @@ class _HomePageState extends State<HomePage>
   final DatabaseHelper _dbHelper = DatabaseHelper();
 
   List<Transaction> _transactions = [];
-  Map<String, dynamic>? _localUser;
   bool _isLoading = true;
+  bool _isRefreshing = false;
   int _pendingCount = 0; // R5: pending + partially_paid count for bell badge
   late AnimationController _settingsIconController;
   bool _entranceComplete = false;
@@ -38,6 +51,7 @@ class _HomePageState extends State<HomePage>
   void initState() {
     super.initState();
     _loadAllData();
+    widget.refreshNotifier?.addListener(_onExternalRefresh);
     _settingsIconController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 400),
@@ -47,27 +61,38 @@ class _HomePageState extends State<HomePage>
     });
   }
 
+  void _onExternalRefresh() {
+    if (mounted) _loadAllData();
+  }
+
   @override
   void dispose() {
+    widget.refreshNotifier?.removeListener(_onExternalRefresh);
     _settingsIconController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadAllData() async {
-    final transactionsData = await _dbHelper.getTransactions();
-    final userEmail = _authService.currentUser?.email;
-    Map<String, dynamic>? userData;
-    if (userEmail != null) {
-      userData = await _dbHelper.getUserByEmail(userEmail);
+  Future<void> _loadAllData({bool showRefreshLoader = false}) async {
+    if (showRefreshLoader && mounted) {
+      setState(() => _isRefreshing = true);
     }
+
+    final Future<void> minAnimationDelay = showRefreshLoader
+        ? Future.delayed(const Duration(milliseconds: 520))
+        : Future.value();
+
+    final transactionsData = await _dbHelper.getTransactions();
     // R5: Load pending count (pending + partially_paid) for bell badge
     final pendingCount = await _dbHelper.getPendingCount();
+
+    await minAnimationDelay;
+
     if (mounted) {
       setState(() {
         _transactions = transactionsData;
-        _localUser = userData;
         _pendingCount = pendingCount;
         _isLoading = false;
+        _isRefreshing = false;
       });
     }
   }
@@ -78,17 +103,25 @@ class _HomePageState extends State<HomePage>
     } else {
       await _dbHelper.deleteTransaction(transaction.date);
     }
-    _loadAllData();
+    widget.onDataMutated?.call();
+    await _loadAllData(showRefreshLoader: true);
   }
 
   Future<void> _openEntry(TransactionMode mode) async {
-    await Navigator.pushNamed(context, '/transaction', arguments: mode);
-    _loadAllData();
+    final result =
+        await Navigator.pushNamed(context, '/transaction', arguments: mode);
+    if (result == true) {
+      widget.onDataMutated?.call();
+    }
+    await _loadAllData(showRefreshLoader: result == true);
   }
 
   // ── Computed stats ──────────────────────────────────────
   double get _totalRevenue =>
       _transactions.fold(0.0, (sum, t) => sum + t.totalAmount);
+
+  double get _totalOutstanding =>
+      _transactions.fold(0.0, (sum, t) => sum + (t.outstandingAmount ?? 0));
 
   int get _thisMonthCount {
     final now = DateTime.now();
@@ -108,22 +141,14 @@ class _HomePageState extends State<HomePage>
   Widget _buildSettingsDrawer() {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final profile = context.watch<ProfileProvider>();
+    final strings = AppStrings.of(context);
     final user = _authService.currentUser;
-    final displayName = user?.displayName?.isNotEmpty == true
-        ? user!.displayName!
+    final displayName = profile.displayName?.isNotEmpty == true
+        ? profile.displayName!
         : user?.email?.split('@').first ?? 'User';
-    final companyName = _localUser?['companyName'] as String? ?? '';
-
-    final googlePhotoUrl = user?.photoURL;
-    final localImagePath = _localUser?['profileImagePath'] as String?;
-    ImageProvider profileImg;
-    if (localImagePath != null && File(localImagePath).existsSync()) {
-      profileImg = FileImage(File(localImagePath));
-    } else if (googlePhotoUrl != null) {
-      profileImg = NetworkImage(googlePhotoUrl);
-    } else {
-      profileImg = const AssetImage('lib/assets/user_icon.png');
-    }
+    final companyName = profile.companyName ?? '';
+    final profileImg = profile.userImage;
 
     return Drawer(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -203,22 +228,27 @@ class _HomePageState extends State<HomePage>
                     SettingsTile.navigation(
                       leading: _drawerIcon(Icons.people_alt_outlined),
                       title: const Text('People Ledger'),
-                      onPressed: (context) {
-                        Navigator.pushNamed(context, '/parties');
+                      onPressed: (ctx) async {
+                        await Navigator.pushNamed(ctx, '/parties');
+                        if (mounted) await _loadAllData();
                       },
                     ),
                     SettingsTile.navigation(
                       leading: _drawerIcon(Icons.bar_chart_rounded),
                       title: const Text('Business Charts'),
-                      onPressed: (context) {
-                        Navigator.pushNamed(context, '/analytics');
+                      onPressed: (ctx) {
+                        Navigator.pushNamed(ctx, '/analytics');
                       },
                     ),
                     SettingsTile.navigation(
                       leading: _drawerIcon(Icons.backup_outlined),
                       title: const Text('Backup & Restore'),
-                      onPressed: (context) {
-                        Navigator.pushNamed(context, '/backup');
+                      onPressed: (ctx) async {
+                        await Navigator.pushNamed(ctx, '/backup');
+                        if (mounted) {
+                          widget.onDataMutated?.call();
+                          await _loadAllData(showRefreshLoader: true);
+                        }
                       },
                     ),
                     SettingsTile.navigation(
@@ -236,7 +266,15 @@ class _HomePageState extends State<HomePage>
                       leading: _drawerIcon(isDark
                           ? Icons.dark_mode
                           : Icons.dark_mode_outlined),
-                      title: const Text('Dark Mode'),
+                      title: Text(strings.darkModeLabel),
+                    ),
+                    SettingsTile.switchTile(
+                      onToggle: (value) {
+                        context.read<LocaleProvider>().setHindi(value);
+                      },
+                      initialValue: context.watch<LocaleProvider>().isHindi,
+                      leading: _drawerIcon(Icons.translate_rounded),
+                      title: Text(strings.hindiLanguageLabel),
                     ),
                     SettingsTile.navigation(
                       leading: _drawerIcon(Icons.query_stats_rounded),
@@ -347,22 +385,14 @@ class _HomePageState extends State<HomePage>
   @override
   Widget build(BuildContext context) {
     final recentTransactions = _transactions.take(4).toList();
+    final strings = AppStrings.of(context);
+    final profile = context.watch<ProfileProvider>();
     final user = _authService.currentUser;
-    final displayName = user?.displayName?.isNotEmpty == true
-        ? user!.displayName
+    final displayName = profile.displayName?.isNotEmpty == true
+        ? profile.displayName!
         : user?.email?.split('@').first ?? 'User';
-    final companyName = _localUser?['companyName'] as String? ?? '';
-
-    final googlePhotoUrl = user?.photoURL;
-    final localImagePath = _localUser?['profileImagePath'] as String?;
-    ImageProvider profileImageProvider;
-    if (localImagePath != null && File(localImagePath).existsSync()) {
-      profileImageProvider = FileImage(File(localImagePath));
-    } else if (googlePhotoUrl != null) {
-      profileImageProvider = NetworkImage(googlePhotoUrl);
-    } else {
-      profileImageProvider = const AssetImage('lib/assets/user_icon.png');
-    }
+    final companyName = profile.companyName ?? '';
+    final profileImageProvider = profile.userImage;
 
     return Scaffold(
       key: _scaffoldKey,
@@ -375,9 +405,18 @@ class _HomePageState extends State<HomePage>
         }
       },
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+      body: Stack(
+        children: [
+          SafeArea(
+            child: RefreshIndicator(
+              color: kPrimary,
+              onRefresh: () async {
+                unawaited(context.read<SyncService>().retryPendingSyncIfNeeded());
+                await _loadAllData(showRefreshLoader: true);
+              },
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -421,7 +460,10 @@ class _HomePageState extends State<HomePage>
                             onPressed: () async {
                               await OutstandingPaymentsSheet.show(
                                 context,
-                                onPaymentUpdated: _loadAllData,
+                                onPaymentUpdated: () {
+                                  widget.onDataMutated?.call();
+                                  _loadAllData(showRefreshLoader: true);
+                                },
                               );
                             },
                             tooltip: 'Outstanding Payments',
@@ -509,6 +551,8 @@ class _HomePageState extends State<HomePage>
                         overflow: TextOverflow.ellipsis,
                       ),
                     ],
+                    const SizedBox(height: 8),
+                    const _SyncStatusPill(),
                   ],
                 ),
               ),
@@ -542,7 +586,7 @@ class _HomePageState extends State<HomePage>
                           children: [
                             Expanded(
                               child: _StatCell(
-                                label: 'This Month',
+                                label: strings.thisMonth,
                                 value: _isLoading
                                     ? '—'
                                     : '₹${_formatAmount(_thisMonthRevenue)}',
@@ -558,16 +602,78 @@ class _HomePageState extends State<HomePage>
                             ),
                             Expanded(
                               child: _StatCell(
-                                label: 'Total Revenue',
+                                label: strings.totalRevenue,
                                 value: _isLoading
                                     ? '—'
                                     : '₹${_formatAmount(_totalRevenue)}',
-                                sub: 'Since day one',
+                                sub: strings.sinceDayOne,
                                 alignRight: true,
                               ),
                             ),
                           ],
                         ),
+                        if (!_isLoading && _totalOutstanding > 0) ...[
+                          const SizedBox(height: 12),
+                          GestureDetector(
+                            onTap: () async {
+                              await OutstandingPaymentsSheet.show(
+                                context,
+                                onPaymentUpdated: () {
+                                  widget.onDataMutated?.call();
+                                  _loadAllData(showRefreshLoader: true);
+                                },
+                              );
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: kDangerRed.withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                    color: kDangerRed.withValues(alpha: 0.22)),
+                              ),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Icon(
+                                          Icons.account_balance_wallet_outlined,
+                                          size: 15,
+                                          color: kDangerRed),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        'Outstanding Due ($_pendingCount)',
+                                        style: GoogleFonts.inter(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: kDangerRed,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Row(
+                                    children: [
+                                      Text(
+                                        '₹${_totalOutstanding.toStringAsFixed(0)}',
+                                        style: GoogleFonts.inter(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: kDangerRed,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      const Icon(Icons.chevron_right_rounded,
+                                          size: 16, color: kDangerRed),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -592,7 +698,7 @@ class _HomePageState extends State<HomePage>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'START NEW ENTRY',
+                          strings.startNewEntry,
                           style: GoogleFonts.inter(
                               color: kPrimary,
                               fontSize: 11,
@@ -606,8 +712,8 @@ class _HomePageState extends State<HomePage>
                             children: [
                               Expanded(
                                 child: EntryChoiceCard(
-                                  title: 'Grain Trade',
-                                  subtitle: 'Buy or sell stock',
+                                  title: strings.grainTradeTitle,
+                                  subtitle: strings.grainTradeSub,
                                   icon: Icons.grain_rounded,
                                   onTap: () =>
                                       _openEntry(TransactionMode.grainTrade),
@@ -616,8 +722,8 @@ class _HomePageState extends State<HomePage>
                               const SizedBox(width: 12),
                               Expanded(
                                 child: EntryChoiceCard(
-                                  title: 'Cleaning Work',
-                                  subtitle: 'Clean, pack, medicine',
+                                  title: strings.cleaningWorkTitle,
+                                  subtitle: strings.cleaningWorkSub,
                                   icon: Icons.inventory_2_outlined,
                                   onTap: () => _openEntry(
                                       TransactionMode.cleaningPackaging),
@@ -655,7 +761,7 @@ class _HomePageState extends State<HomePage>
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                'Recent activity',
+                                strings.recentActivity,
                                 style: GoogleFonts.inter(
                                     color: kPrimary,
                                     fontSize: 13,
@@ -666,12 +772,13 @@ class _HomePageState extends State<HomePage>
                                   onTap: () async {
                                     await Navigator.pushNamed(
                                         context, '/history');
+                                    widget.onDataMutated?.call();
                                     _loadAllData();
                                   },
                                   child: Row(
                                     children: [
                                       Text(
-                                        'See all',
+                                        strings.seeAll,
                                         style: GoogleFonts.inter(
                                           color: kPrimary,
                                           fontSize: 12,
@@ -748,6 +855,10 @@ class _HomePageState extends State<HomePage>
                                   transaction: transaction,
                                   onDelete: () =>
                                       _deleteTransaction(transaction),
+                                  onReturn: (updated) {
+                                    if (updated) widget.onDataMutated?.call();
+                                    _loadAllData(showRefreshLoader: updated);
+                                  },
                                 ),
                               );
                             },
@@ -763,6 +874,10 @@ class _HomePageState extends State<HomePage>
             ],
           ),
         ),
+      ),
+    ),
+          GrainRefreshOverlay(visible: _isRefreshing),
+        ],
       ),
     );
   }
@@ -873,11 +988,13 @@ class _StaggeredHistoryItem extends StatelessWidget {
 class RecentHistoryCard extends StatelessWidget {
   final Transaction transaction;
   final VoidCallback onDelete;
+  final ValueChanged<bool>? onReturn;
 
   const RecentHistoryCard({
     super.key,
     required this.transaction,
     required this.onDelete,
+    this.onReturn,
   });
 
   void _confirmDelete(BuildContext context) {
@@ -920,12 +1037,13 @@ class RecentHistoryCard extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
 
     return GestureDetector(
-      onTap: () {
-        Navigator.pushNamed(
+      onTap: () async {
+        final result = await Navigator.pushNamed(
           context,
           '/transaction_details',
           arguments: transaction,
         );
+        onReturn?.call(result == true);
       },
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
@@ -967,7 +1085,10 @@ class RecentHistoryCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 3),
-                  Row(
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    runSpacing: 4,
                     children: [
                       // Mode chip
                       Container(
@@ -978,7 +1099,9 @@ class RecentHistoryCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
-                          transaction.mode.label,
+                          transaction.tradeDirection != null
+                              ? '${transaction.mode.label} · ${transaction.tradeDirection!.label}'
+                              : transaction.mode.label,
                           style: GoogleFonts.inter(
                             color: _modeColor,
                             fontSize: 10,
@@ -986,16 +1109,15 @@ class RecentHistoryCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          DateFormat('dd MMM yyyy').format(transaction.date),
-                          style: GoogleFonts.inter(
-                              color: theme.colorScheme.onSurface
-                                  .withValues(alpha: 0.45),
-                              fontSize: 11),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                      if (transaction.paymentStatus != null)
+                        _RecentPaymentChip(status: transaction.paymentStatus!),
+                      Text(
+                        DateFormat('dd MMM yyyy').format(transaction.date),
+                        style: GoogleFonts.inter(
+                            color: theme.colorScheme.onSurface
+                                .withValues(alpha: 0.45),
+                            fontSize: 11),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
@@ -1031,6 +1153,123 @@ class RecentHistoryCard extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RecentPaymentChip extends StatelessWidget {
+  final PaymentStatus status;
+  const _RecentPaymentChip({required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    final Color color;
+    final String text;
+    switch (status) {
+      case PaymentStatus.paid:
+        color = kSuccessGreen;
+        text = 'Paid';
+        break;
+      case PaymentStatus.pending:
+        color = const Color(0xFFF59E0B);
+        text = 'Pending';
+        break;
+      case PaymentStatus.partiallyPaid:
+        color = const Color(0xFFE65100);
+        text = 'Partial';
+        break;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        text,
+        style: GoogleFonts.inter(
+          color: color,
+          fontSize: 9.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _SyncStatusPill extends StatelessWidget {
+  const _SyncStatusPill();
+
+  @override
+  Widget build(BuildContext context) {
+    final sync = context.watch<SyncService>();
+    if (sync.state == SyncState.idle) {
+      return const SizedBox.shrink();
+    }
+
+    final Color color;
+    final String label;
+    final Widget icon;
+    final bool canTapRetry = sync.state == SyncState.savedLocally;
+
+    switch (sync.state) {
+      case SyncState.savedLocally:
+        color = kPrimaryDeep;
+        label = sync.lastError != null
+            ? 'Saved locally · Waiting for network'
+            : 'Saved locally · Syncing soon';
+        icon = Icon(Icons.cloud_upload_outlined, size: 13, color: color);
+        break;
+      case SyncState.syncing:
+        color = kPrimary;
+        label = 'Syncing to cloud...';
+        icon = SizedBox(
+          width: 11,
+          height: 11,
+          child: CircularProgressIndicator(
+            strokeWidth: 1.8,
+            color: color,
+          ),
+        );
+        break;
+      case SyncState.synced:
+        color = kSuccessGreen;
+        final timeStr = sync.lastSyncedAt != null
+            ? DateFormat('hh:mm a').format(sync.lastSyncedAt!)
+            : '';
+        label = timeStr.isNotEmpty ? 'Synced · $timeStr' : 'Synced';
+        icon = Icon(Icons.cloud_done_outlined, size: 13, color: color);
+        break;
+      case SyncState.idle:
+        return const SizedBox.shrink();
+    }
+
+    return GestureDetector(
+      onTap: canTapRetry ? () => sync.syncNow(force: true) : null,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: color.withValues(alpha: 0.25)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            icon,
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: GoogleFonts.inter(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
             ),
           ],
         ),

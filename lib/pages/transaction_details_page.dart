@@ -27,6 +27,8 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
   final GlobalKey _globalKey = GlobalKey();
   bool _entranceComplete = false;
   bool _auditExpanded = false;
+  bool _didUpdatePayment = false;
+  bool _capturingReceipt = false;
   late Transaction _transaction; // mutable for payment updates
 
   late AnimationController _fabController;
@@ -61,8 +63,29 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
     super.dispose();
   }
 
-  void _shareTransactionDetails() async {
+  Future<void> _editTransaction() async {
+    final result = await Navigator.pushNamed(
+      context,
+      '/edit_transaction',
+      arguments: _transaction,
+    );
+    if (result == true && mounted && _transaction.id != null) {
+      final updated =
+          await DatabaseHelper().getTransactionById(_transaction.id!);
+      if (mounted && updated != null) {
+        setState(() {
+          _transaction = updated;
+          _didUpdatePayment = true;
+        });
+      }
+    }
+  }
+
+  Future<void> _shareTransactionDetails() async {
     try {
+      setState(() => _capturingReceipt = true);
+      await WidgetsBinding.instance.endOfFrame;
+
       RenderRepaintBoundary boundary = _globalKey.currentContext!
           .findRenderObject() as RenderRepaintBoundary;
 
@@ -71,17 +94,22 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
           await image.toByteData(format: ui.ImageByteFormat.png);
       Uint8List pngBytes = byteData!.buffer.asUint8List();
 
+      if (mounted) setState(() => _capturingReceipt = false);
+
       final directory = await getTemporaryDirectory();
       final imagePath =
-          await File('${directory.path}/transaction_details.png').create();
+          await File('${directory.path}/transaction_receipt.png').create();
       await imagePath.writeAsBytes(pngBytes);
 
-      await Share.shareXFiles([XFile(imagePath.path)],
-          text: 'Transaction details for ${widget.transaction.customerName}:');
+      await Share.shareXFiles(
+        [XFile(imagePath.path)],
+        text: 'Receipt for ${_transaction.customerName} (₹${_transaction.totalAmount.toStringAsFixed(0)})',
+      );
     } catch (e) {
+      if (mounted) setState(() => _capturingReceipt = false);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error sharing transaction: $e')),
+        SnackBar(content: Text('Error sharing receipt: $e')),
       );
     }
   }
@@ -95,16 +123,23 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
     final isPendingOrPartial = _transaction.paymentStatus == PaymentStatus.pending ||
         _transaction.paymentStatus == PaymentStatus.partiallyPaid;
 
-    return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back,
-              color: theme.colorScheme.onSurface),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) {
+          Navigator.of(context).pop(_didUpdatePayment);
+        }
+      },
+      child: Scaffold(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          leading: IconButton(
+            icon: Icon(Icons.arrow_back,
+                color: theme.colorScheme.onSurface),
+            onPressed: () => Navigator.of(context).pop(_didUpdatePayment),
+          ),
         title: Text(
           'Transaction Details',
           style: GoogleFonts.inter(
@@ -112,6 +147,14 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
               fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
+        actions: [
+          if (_transaction.id != null)
+            IconButton(
+              icon: Icon(Icons.edit_outlined, color: kPrimary),
+              tooltip: 'Edit Entry',
+              onPressed: _editTransaction,
+            ),
+        ],
       ),
       floatingActionButton: Row(
         mainAxisAlignment: MainAxisAlignment.end,
@@ -135,6 +178,7 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                         if (mounted && updated != null) {
                           setState(() {
                             _transaction = updated;
+                            _didUpdatePayment = true;
                           });
                         }
                       },
@@ -184,10 +228,35 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (_capturingReceipt) ...[
+                      Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 4),
+                          margin: const EdgeInsets.only(bottom: 14),
+                          decoration: BoxDecoration(
+                            color: kPrimary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            'OFFICIAL RECEIPT${_transaction.id != null ? ' #${_transaction.id}' : ''}',
+                            style: GoogleFonts.inter(
+                              color: kPrimaryDeep,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                     _buildHeader(_transaction),
                     const Divider(height: 30, thickness: 1),
                     _buildDetailRow(
-                        'Entry Type:', _transaction.mode.label),
+                        'Entry Type:',
+                        _transaction.tradeDirection != null
+                            ? '${_transaction.mode.label} (${_transaction.tradeDirection!.label})'
+                            : _transaction.mode.label),
                     _buildDetailRow('Customer Name:',
                         _transaction.customerName),
                     _buildDetailRow(
@@ -249,6 +318,34 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                         ),
                       ],
                     ),
+                    if (_transaction.amountPaid != null ||
+                        _transaction.outstandingAmount != null) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Paid: ₹${(_transaction.amountPaid ?? 0).toStringAsFixed(0)}',
+                            style: GoogleFonts.inter(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: kSuccessGreen,
+                            ),
+                          ),
+                          Text(
+                            'Balance Due: ₹${(_transaction.outstandingAmount ?? 0).toStringAsFixed(0)}',
+                            style: GoogleFonts.inter(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: (_transaction.outstandingAmount ?? 0) > 0
+                                  ? kDangerRed
+                                  : theme.colorScheme.onSurface
+                                      .withValues(alpha: 0.55),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     // ── Transaction Notes section ───────────────────
                     if (_transaction.transactionNote != null &&
                         _transaction.transactionNote!.isNotEmpty) ...[
@@ -277,10 +374,11 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                     // ── Payment History section ───────────────────
                     if (_transaction.id != null)
                       _buildPaymentHistorySection(),
-                    // ── Audit Trail section (collapsible) ─────────────────
-                    if (_transaction.createdAt != null ||
-                        _transaction.updatedAt != null ||
-                        _transaction.paymentReceivedAt != null) ...[
+                    // ── Audit Trail section (hidden when capturing clean receipt) ──
+                    if (!_capturingReceipt &&
+                        (_transaction.createdAt != null ||
+                            _transaction.updatedAt != null ||
+                            _transaction.paymentReceivedAt != null)) ...[
                       const Divider(height: 30, thickness: 1),
                       GestureDetector(
                         onTap: () => setState(
@@ -309,6 +407,19 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
                             'Payment Recorded', _transaction.paymentReceivedAt),
                       ],
                     ],
+                    if (_capturingReceipt) ...[
+                      const Divider(height: 28, thickness: 1),
+                      Center(
+                        child: Text(
+                          'Generated with AgriVault · Digital Grain Ledger',
+                          style: GoogleFonts.inter(
+                            fontSize: 11,
+                            color: theme.colorScheme.onSurface
+                                .withValues(alpha: 0.45),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -316,13 +427,15 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage>
           ),
         ),
       ),
+    ),
     );
   }
 
   Widget _buildHeader(Transaction transaction) {
     ImageProvider image;
     if (transaction.userProfileImagePath != null &&
-        transaction.userProfileImagePath!.isNotEmpty) {
+        transaction.userProfileImagePath!.isNotEmpty &&
+        File(transaction.userProfileImagePath!).existsSync()) {
       image = FileImage(File(transaction.userProfileImagePath!));
     } else {
       image = const AssetImage('lib/assets/user_icon.png');

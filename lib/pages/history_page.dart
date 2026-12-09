@@ -1,8 +1,10 @@
 import 'package:agrivault/models/transaction_model.dart';
 import 'package:agrivault/services/database_helper.dart';
 import 'package:agrivault/utils/app_constants.dart';
+import 'package:agrivault/utils/app_strings.dart';
 import 'package:agrivault/widgets/app_back_button.dart';
 import 'package:agrivault/widgets/shimmer_card.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -11,31 +13,141 @@ import 'package:agrivault/providers/profile_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
+class HistoryFilterOptions {
+  final DateTime? fromDate;
+  final DateTime? toDate;
+  final TransactionMode? mode;
+  final TradeDirection? tradeDirection;
+  final String? grainType;
+  final PaymentStatus? paymentStatus;
+
+  const HistoryFilterOptions({
+    this.fromDate,
+    this.toDate,
+    this.mode,
+    this.tradeDirection,
+    this.grainType,
+    this.paymentStatus,
+  });
+
+  bool get hasAny =>
+      fromDate != null ||
+      toDate != null ||
+      mode != null ||
+      tradeDirection != null ||
+      (grainType != null && grainType!.isNotEmpty) ||
+      paymentStatus != null;
+
+  HistoryFilterOptions copyWith({
+    DateTime? fromDate,
+    bool clearFromDate = false,
+    DateTime? toDate,
+    bool clearToDate = false,
+    TransactionMode? mode,
+    bool clearMode = false,
+    TradeDirection? tradeDirection,
+    bool clearTradeDirection = false,
+    String? grainType,
+    bool clearGrainType = false,
+    PaymentStatus? paymentStatus,
+    bool clearPaymentStatus = false,
+  }) {
+    return HistoryFilterOptions(
+      fromDate: clearFromDate ? null : (fromDate ?? this.fromDate),
+      toDate: clearToDate ? null : (toDate ?? this.toDate),
+      mode: clearMode ? null : (mode ?? this.mode),
+      tradeDirection: clearTradeDirection
+          ? null
+          : (tradeDirection ?? this.tradeDirection),
+      grainType: clearGrainType ? null : (grainType ?? this.grainType),
+      paymentStatus:
+          clearPaymentStatus ? null : (paymentStatus ?? this.paymentStatus),
+    );
+  }
+}
+
+List<Transaction> applyHistoryFilters(
+  List<Transaction> transactions,
+  HistoryFilterOptions filters,
+) {
+  return transactions.where((t) {
+    if (filters.fromDate != null && t.date.isBefore(filters.fromDate!)) {
+      return false;
+    }
+    if (filters.toDate != null) {
+      final inclusive = filters.toDate!.add(const Duration(days: 1));
+      if (!t.date.isBefore(inclusive)) return false;
+    }
+    if (filters.mode != null && t.mode != filters.mode) {
+      return false;
+    }
+    if (filters.tradeDirection != null) {
+      if (t.mode != TransactionMode.grainTrade ||
+          t.tradeDirection != filters.tradeDirection) {
+        return false;
+      }
+    }
+    if (filters.grainType != null &&
+        filters.grainType!.isNotEmpty &&
+        t.grainType != filters.grainType) {
+      return false;
+    }
+    if (filters.paymentStatus != null &&
+        t.paymentStatus != filters.paymentStatus) {
+      return false;
+    }
+    return true;
+  }).toList();
+}
+
 class HistoryPage extends StatefulWidget {
-  const HistoryPage({super.key});
+  final bool showBackButton;
+  final ValueListenable<int>? refreshNotifier;
+
+  const HistoryPage({
+    super.key,
+    this.showBackButton = true,
+    this.refreshNotifier,
+  });
 
   @override
   State<HistoryPage> createState() => _HistoryPageState();
 }
 
 class _HistoryPageState extends State<HistoryPage> {
+  static const List<String> _defaultGrains = [
+    'Wheat (गेहूँ)',
+    'Toor Dal (तुअर दाल)',
+    'Sorghum (ज्वार)',
+    'Chickpeas (चना)',
+    'Pearl Millet (बाजरा)',
+    'Maize (मक्का)',
+    'Soybean (सोयाबीन)',
+  ];
+
   final DatabaseHelper _dbHelper = DatabaseHelper();
   List<Transaction> _filteredTransactions = [];
+  List<String> _availableGrains = _defaultGrains;
   bool _isLoading = true;
   Timer? _debounce;
 
   final TextEditingController _searchController = TextEditingController();
-  DateTime? _fromDate;
-  DateTime? _toDate;
+  HistoryFilterOptions _filters = const HistoryFilterOptions();
 
   @override
   void initState() {
     super.initState();
     _filterTransactions();
+    widget.refreshNotifier?.addListener(_onExternalRefresh);
+  }
+
+  void _onExternalRefresh() {
+    if (mounted) _filterTransactions();
   }
 
   @override
   void dispose() {
+    widget.refreshNotifier?.removeListener(_onExternalRefresh);
     _searchController.dispose();
     _debounce?.cancel();
     super.dispose();
@@ -51,36 +163,35 @@ class _HistoryPageState extends State<HistoryPage> {
   Future<void> _filterTransactions() async {
     if (mounted) setState(() => _isLoading = true);
     final query = _searchController.text.toLowerCase();
-    List<Transaction> temp = await _dbHelper.searchTransactions(query);
+    final raw = await _dbHelper.searchTransactions(query);
 
-    if (_fromDate != null) {
-      temp = temp.where((t) => !t.date.isBefore(_fromDate!)).toList();
+    final grainSet = <String>{..._defaultGrains};
+    for (final t in raw) {
+      if (t.grainType.trim().isNotEmpty) {
+        grainSet.add(t.grainType.trim());
+      }
     }
-    if (_toDate != null) {
-      final inclusive = _toDate!.add(const Duration(days: 1));
-      temp = temp.where((t) => t.date.isBefore(inclusive)).toList();
-    }
+
+    final filtered = applyHistoryFilters(raw, _filters);
     if (mounted) {
       setState(() {
-        _filteredTransactions = temp;
+        _availableGrains = grainSet.toList();
+        _filteredTransactions = filtered;
         _isLoading = false;
       });
     }
   }
 
-  void _showFilterDialog() async {
-    final selected = await showDialog<Map<String, DateTime?>>(
+  Future<void> _showFilterDialog() async {
+    final selected = await showDialog<HistoryFilterOptions>(
       context: context,
       builder: (context) => FilterDialog(
-        initialFromDate: _fromDate,
-        initialToDate: _toDate,
+        initialFilters: _filters,
+        availableGrains: _availableGrains,
       ),
     );
     if (selected != null) {
-      setState(() {
-        _fromDate = selected['from'];
-        _toDate = selected['to'];
-      });
+      setState(() => _filters = selected);
       _filterTransactions();
     }
   }
@@ -88,8 +199,7 @@ class _HistoryPageState extends State<HistoryPage> {
   void _clearFilters() {
     setState(() {
       _searchController.clear();
-      _fromDate = null;
-      _toDate = null;
+      _filters = const HistoryFilterOptions();
     });
     _filterTransactions();
   }
@@ -104,9 +214,7 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   bool get _isFilterActive =>
-      _searchController.text.isNotEmpty ||
-      _fromDate != null ||
-      _toDate != null;
+      _searchController.text.isNotEmpty || _filters.hasAny;
 
   @override
   Widget build(BuildContext context) {
@@ -125,9 +233,12 @@ class _HistoryPageState extends State<HistoryPage> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const AppBackButton(),
+                    if (widget.showBackButton)
+                      const AppBackButton()
+                    else
+                      const SizedBox(width: 40),
                     Text(
-                      'History',
+                      AppStrings.of(context).historyTitle,
                       style: GoogleFonts.inter(
                           fontSize: 22,
                           fontWeight: FontWeight.w700,
@@ -240,19 +351,91 @@ class _HistoryPageState extends State<HistoryPage> {
                 ],
               ),
 
-              // ── Clear filter chip ──────────────────────────
+              // ── Active filter chips + Clear filter ─────────
               AnimatedSize(
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.easeOut,
                 child: _isFilterActive
                     ? Padding(
                         padding: const EdgeInsets.only(top: 10.0),
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: ActionChip(
-                            avatar: const Icon(Icons.clear, size: 14),
-                            label: const Text('Clear Filters'),
-                            onPressed: _clearFilters,
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            alignment: WrapAlignment.end,
+                            children: [
+                              if (_filters.mode != null)
+                                InputChip(
+                                  label: Text(_filters.mode!.label),
+                                  onDeleted: () {
+                                    setState(() {
+                                      _filters = _filters.copyWith(
+                                        clearMode: true,
+                                        clearTradeDirection:
+                                            _filters.mode ==
+                                                TransactionMode.grainTrade,
+                                      );
+                                    });
+                                    _filterTransactions();
+                                  },
+                                ),
+                              if (_filters.tradeDirection != null)
+                                InputChip(
+                                  label: Text(
+                                      'Grain ${_filters.tradeDirection!.label}'),
+                                  onDeleted: () {
+                                    setState(() {
+                                      _filters = _filters.copyWith(
+                                          clearTradeDirection: true);
+                                    });
+                                    _filterTransactions();
+                                  },
+                                ),
+                              if (_filters.grainType != null)
+                                InputChip(
+                                  label: Text(_filters.grainType!),
+                                  onDeleted: () {
+                                    setState(() {
+                                      _filters = _filters.copyWith(
+                                          clearGrainType: true);
+                                    });
+                                    _filterTransactions();
+                                  },
+                                ),
+                              if (_filters.paymentStatus != null)
+                                InputChip(
+                                  label: Text(_filters.paymentStatus!.label),
+                                  onDeleted: () {
+                                    setState(() {
+                                      _filters = _filters.copyWith(
+                                          clearPaymentStatus: true);
+                                    });
+                                    _filterTransactions();
+                                  },
+                                ),
+                              if (_filters.fromDate != null ||
+                                  _filters.toDate != null)
+                                InputChip(
+                                  label: Text(
+                                    '${_filters.fromDate != null ? DateFormat('dd MMM').format(_filters.fromDate!) : '...'} - ${_filters.toDate != null ? DateFormat('dd MMM').format(_filters.toDate!) : '...'}',
+                                  ),
+                                  onDeleted: () {
+                                    setState(() {
+                                      _filters = _filters.copyWith(
+                                        clearFromDate: true,
+                                        clearToDate: true,
+                                      );
+                                    });
+                                    _filterTransactions();
+                                  },
+                                ),
+                              ActionChip(
+                                avatar: const Icon(Icons.clear, size: 14),
+                                label: const Text('Clear Filters'),
+                                onPressed: _clearFilters,
+                              ),
+                            ],
                           ),
                         ),
                       )
@@ -328,7 +511,10 @@ class _HistoryPageState extends State<HistoryPage> {
                                             transaction: t,
                                             onDelete: () =>
                                                 _deleteTransaction(t),
-                                          ).animate().fade(duration: 300.ms, delay: (40 * index).ms).slideY(begin: 0.1, curve: Curves.easeOutQuad),
+                                            onReturn: (updated) {
+                                              if (updated) _filterTransactions();
+                                            },
+                                          ).animate().fade(duration: 300.ms, delay: (40 * index.clamp(0, 8)).ms).slideY(begin: 0.1, curve: Curves.easeOutQuad),
                                         );
                                     },
                                   ),
@@ -351,9 +537,14 @@ class _HistoryPageState extends State<HistoryPage> {
 class HistoryCard extends StatelessWidget {
   final Transaction transaction;
   final VoidCallback onDelete;
+  final ValueChanged<bool>? onReturn;
 
-  const HistoryCard(
-      {super.key, required this.transaction, required this.onDelete});
+  const HistoryCard({
+    super.key,
+    required this.transaction,
+    required this.onDelete,
+    this.onReturn,
+  });
 
   void _confirmDelete(BuildContext context) {
     showDialog(
@@ -418,9 +609,11 @@ class HistoryCard extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
 
     return GestureDetector(
-      onTap: () {
-        Navigator.pushNamed(context, '/transaction_details',
+      onTap: () async {
+        final result = await Navigator.pushNamed(
+            context, '/transaction_details',
             arguments: transaction);
+        onReturn?.call(result == true);
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -458,7 +651,9 @@ class HistoryCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
-                          transaction.mode.label,
+                          transaction.tradeDirection != null
+                              ? '${transaction.mode.label} · ${transaction.tradeDirection!.label}'
+                              : transaction.mode.label,
                           style: GoogleFonts.inter(
                               color: _modeColor,
                               fontSize: 10,
@@ -594,10 +789,14 @@ class UserIcon extends StatelessWidget {
 
 // ── Filter dialog ─────────────────────────────────────────────────
 class FilterDialog extends StatefulWidget {
-  final DateTime? initialFromDate;
-  final DateTime? initialToDate;
+  final HistoryFilterOptions initialFilters;
+  final List<String> availableGrains;
 
-  const FilterDialog({super.key, this.initialFromDate, this.initialToDate});
+  const FilterDialog({
+    super.key,
+    required this.initialFilters,
+    required this.availableGrains,
+  });
 
   @override
   State<FilterDialog> createState() => _FilterDialogState();
@@ -606,6 +805,10 @@ class FilterDialog extends StatefulWidget {
 class _FilterDialogState extends State<FilterDialog> {
   DateTime? _fromDate;
   DateTime? _toDate;
+  TransactionMode? _mode;
+  TradeDirection? _tradeDirection;
+  String? _grainType;
+  PaymentStatus? _paymentStatus;
 
   late final TextEditingController _fromController;
   late final TextEditingController _toController;
@@ -613,8 +816,12 @@ class _FilterDialogState extends State<FilterDialog> {
   @override
   void initState() {
     super.initState();
-    _fromDate = widget.initialFromDate;
-    _toDate = widget.initialToDate;
+    _fromDate = widget.initialFilters.fromDate;
+    _toDate = widget.initialFilters.toDate;
+    _mode = widget.initialFilters.mode;
+    _tradeDirection = widget.initialFilters.tradeDirection;
+    _grainType = widget.initialFilters.grainType;
+    _paymentStatus = widget.initialFilters.paymentStatus;
     _fromController = TextEditingController(
       text: _fromDate != null
           ? DateFormat('dd/MM/yyyy').format(_fromDate!)
@@ -653,79 +860,322 @@ class _FilterDialogState extends State<FilterDialog> {
     }
   }
 
+  void _resetAll() {
+    setState(() {
+      _fromDate = null;
+      _toDate = null;
+      _mode = null;
+      _tradeDirection = null;
+      _grainType = null;
+      _paymentStatus = null;
+      _fromController.clear();
+      _toController.clear();
+    });
+  }
+
+  Widget _chip({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+    Color accent = kPrimary,
+  }) {
+    final theme = Theme.of(context);
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? accent : theme.scaffoldBackgroundColor,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? accent : kPrimary.withValues(alpha: 0.25),
+          ),
+        ),
+        child: Text(
+          label,
+          style: GoogleFonts.inter(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: selected
+                ? Colors.white
+                : theme.colorScheme.onSurface.withValues(alpha: 0.72),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionLabel(String text) {
+    return Text(
+      text,
+      style: GoogleFonts.inter(
+          color: kPrimary, fontSize: 12.5, fontWeight: FontWeight.w700),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final showDirectionFilter =
+        _mode == null || _mode == TransactionMode.grainTrade;
+    final grainOptions = ['All Grains', ...widget.availableGrains];
+    final currentGrainValue =
+        (_grainType != null && widget.availableGrains.contains(_grainType))
+            ? _grainType!
+            : 'All Grains';
+
     return Dialog(
       backgroundColor: Colors.transparent,
       child: Container(
-        padding: const EdgeInsets.all(22),
+        padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: theme.cardColor,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: kPrimary.withValues(alpha: 0.18)),
-          boxShadow: [kShadowMd],
+          boxShadow: const [kShadowMd],
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Filter Transactions',
-                  style: GoogleFonts.inter(
-                    color: kPrimary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Filter Transactions',
+                    style: GoogleFonts.inter(
+                      color: kPrimary,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                IconButton(
-                  icon: Icon(Icons.close,
-                      color: theme.colorScheme.onSurface
-                          .withValues(alpha: 0.5)),
-                  onPressed: () => Navigator.of(context).pop(),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
+                  Row(
+                    children: [
+                      TextButton(
+                        onPressed: _resetAll,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: Text(
+                          'Reset',
+                          style: GoogleFonts.inter(
+                            color: kPrimary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton(
+                        icon: Icon(Icons.close,
+                            color: theme.colorScheme.onSurface
+                                .withValues(alpha: 0.5)),
+                        onPressed: () => Navigator.of(context).pop(),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+
+              // ── Work Type ─────────────────────────────────
+              _sectionLabel('Work Type'),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _chip(
+                    label: 'All',
+                    selected: _mode == null,
+                    onTap: () => setState(() => _mode = null),
+                  ),
+                  _chip(
+                    label: 'Grain Trade',
+                    selected: _mode == TransactionMode.grainTrade,
+                    onTap: () =>
+                        setState(() => _mode = TransactionMode.grainTrade),
+                  ),
+                  _chip(
+                    label: 'Cleaning Work',
+                    selected: _mode == TransactionMode.cleaningPackaging,
+                    accent: kSuccessGreen,
+                    onTap: () => setState(() {
+                      _mode = TransactionMode.cleaningPackaging;
+                      _tradeDirection = null;
+                    }),
+                  ),
+                ],
+              ),
+
+              // ── Grain Purchase / Sale ─────────────────────
+              if (showDirectionFilter) ...[
+                const SizedBox(height: 14),
+                _sectionLabel('Grain Trade Type'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _chip(
+                      label: 'All',
+                      selected: _tradeDirection == null,
+                      onTap: () => setState(() => _tradeDirection = null),
+                    ),
+                    _chip(
+                      label: 'Grain Sale',
+                      selected: _tradeDirection == TradeDirection.sale,
+                      accent: kSuccessGreen,
+                      onTap: () => setState(() {
+                        _tradeDirection = TradeDirection.sale;
+                        _mode = TransactionMode.grainTrade;
+                      }),
+                    ),
+                    _chip(
+                      label: 'Grain Purchase',
+                      selected: _tradeDirection == TradeDirection.purchase,
+                      onTap: () => setState(() {
+                        _tradeDirection = TradeDirection.purchase;
+                        _mode = TransactionMode.grainTrade;
+                      }),
+                    ),
+                  ],
                 ),
               ],
-            ),
-            const SizedBox(height: 18),
-            _buildDateField('From Date', _fromController, () => _pickDate(true)),
-            const SizedBox(height: 14),
-            _buildDateField('Till Date', _toController, () => _pickDate(false)),
-            const SizedBox(height: 22),
-            // Apply button with gradient
-            GestureDetector(
-              onTap: () => Navigator.of(context)
-                  .pop({'from': _fromDate, 'to': _toDate}),
-              child: DecoratedBox(
+
+              const SizedBox(height: 14),
+
+              // ── Grain Type ────────────────────────────────
+              _sectionLabel('Grain Type'),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [kPrimary, kPrimaryDeep],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [kShadowLg],
+                  color: theme.scaffoldBackgroundColor,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: kPrimary.withValues(alpha: 0.25)),
                 ),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 46,
-                  child: Center(
-                    child: Text(
-                      'Apply Filter',
-                      style: GoogleFonts.inter(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: currentGrainValue,
+                    isExpanded: true,
+                    dropdownColor: theme.cardColor,
+                    style: GoogleFonts.inter(
+                      color: theme.colorScheme.onSurface,
+                      fontSize: 13.5,
+                    ),
+                    items: grainOptions
+                        .map((g) => DropdownMenuItem(value: g, child: Text(g)))
+                        .toList(),
+                    onChanged: (val) {
+                      setState(() {
+                        _grainType =
+                            (val == null || val == 'All Grains') ? null : val;
+                      });
+                    },
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 14),
+
+              // ── Payment Status ────────────────────────────
+              _sectionLabel('Payment Status'),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _chip(
+                    label: 'All',
+                    selected: _paymentStatus == null,
+                    onTap: () => setState(() => _paymentStatus = null),
+                  ),
+                  _chip(
+                    label: 'Paid',
+                    selected: _paymentStatus == PaymentStatus.paid,
+                    accent: kSuccessGreen,
+                    onTap: () =>
+                        setState(() => _paymentStatus = PaymentStatus.paid),
+                  ),
+                  _chip(
+                    label: 'Pending',
+                    selected: _paymentStatus == PaymentStatus.pending,
+                    accent: const Color(0xFFF59E0B),
+                    onTap: () =>
+                        setState(() => _paymentStatus = PaymentStatus.pending),
+                  ),
+                  _chip(
+                    label: 'Partial',
+                    selected: _paymentStatus == PaymentStatus.partiallyPaid,
+                    accent: const Color(0xFFE65100),
+                    onTap: () => setState(
+                        () => _paymentStatus = PaymentStatus.partiallyPaid),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildDateField(
+                        'From Date', _fromController, () => _pickDate(true)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _buildDateField(
+                        'Till Date', _toController, () => _pickDate(false)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+
+              // Apply button with gradient
+              GestureDetector(
+                onTap: () => Navigator.of(context).pop(
+                  HistoryFilterOptions(
+                    fromDate: _fromDate,
+                    toDate: _toDate,
+                    mode: _mode,
+                    tradeDirection: _tradeDirection,
+                    grainType: _grainType,
+                    paymentStatus: _paymentStatus,
+                  ),
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [kPrimary, kPrimaryDeep],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: const [kShadowLg],
+                  ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: Center(
+                      child: Text(
+                        'Apply Filter',
+                        style: GoogleFonts.inter(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

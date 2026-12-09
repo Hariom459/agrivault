@@ -139,11 +139,38 @@ class _AnalyticsPageState extends State<AnalyticsPage>
                             ),
                             const SizedBox(height: 16),
                             SizedBox(
-                              height: 200,
+                              height: 210,
                               child: BarChart(
                                 BarChartData(
                                   borderData: FlBorderData(show: false),
-                                  gridData: const FlGridData(show: false),
+                                  gridData: FlGridData(
+                                    show: true,
+                                    drawVerticalLine: false,
+                                    getDrawingHorizontalLine: (_) => FlLine(
+                                      color: theme.dividerColor.withValues(alpha: 0.35),
+                                      strokeWidth: 1,
+                                    ),
+                                  ),
+                                  barTouchData: BarTouchData(
+                                    touchTooltipData: BarTouchTooltipData(
+                                      getTooltipColor: (_) => kPrimaryDeep,
+                                      getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                                        final months = _getRecentMonths();
+                                        final monthName = group.x < months.length
+                                            ? months[group.x]
+                                            : '';
+                                        final inr = (rod.toY * 1000).round();
+                                        return BarTooltipItem(
+                                          '$monthName\n₹$inr',
+                                          GoogleFonts.inter(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 12,
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
                                   titlesData: FlTitlesData(
                                     topTitles: const AxisTitles(
                                         sideTitles:
@@ -151,9 +178,25 @@ class _AnalyticsPageState extends State<AnalyticsPage>
                                     rightTitles: const AxisTitles(
                                         sideTitles:
                                             SideTitles(showTitles: false)),
-                                    leftTitles: const AxisTitles(
-                                        sideTitles:
-                                            SideTitles(showTitles: false)),
+                                    leftTitles: AxisTitles(
+                                      sideTitles: SideTitles(
+                                        showTitles: true,
+                                        reservedSize: 38,
+                                        getTitlesWidget: (value, meta) {
+                                          if (value == 0) {
+                                            return const SizedBox.shrink();
+                                          }
+                                          return Text(
+                                            '${value.toStringAsFixed(0)}k',
+                                            style: GoogleFonts.inter(
+                                              color: theme.colorScheme.onSurface
+                                                  .withValues(alpha: 0.40),
+                                              fontSize: 10,
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
                                     bottomTitles: AxisTitles(
                                       sideTitles: SideTitles(
                                         showTitles: true,
@@ -275,9 +318,101 @@ class _AnalyticsPageState extends State<AnalyticsPage>
                       ),
                     ),
                   ),
+
+                  const SizedBox(height: 16),
+
+                  // ── Grain mix breakdown ────────────────────
+                  _buildGrainBreakdownCard(theme),
                 ],
               ),
             ),
+    );
+  }
+
+  Widget _buildGrainBreakdownCard(ThemeData theme) {
+    final Map<String, double> byGrain = {};
+    double grandTotal = 0;
+    for (final t in _transactions) {
+      byGrain[t.grainType] = (byGrain[t.grainType] ?? 0) + t.totalAmount;
+      grandTotal += t.totalAmount;
+    }
+    final sorted = byGrain.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final top = sorted.take(5).toList();
+
+    return AgriCard(
+      radius: 14,
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Top Grains by Revenue',
+            style: GoogleFonts.inter(
+              color: kPrimary,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (top.isEmpty)
+            Text(
+              'No grain transactions recorded yet.',
+              style: GoogleFonts.inter(
+                fontSize: 13,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+              ),
+            )
+          else
+            ...top.map((entry) {
+              final ratio = grandTotal > 0 ? (entry.value / grandTotal) : 0.0;
+              final pct = (ratio * 100).toStringAsFixed(0);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            entry.key,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.inter(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '₹${entry.value.toStringAsFixed(0)} ($pct%)',
+                          style: GoogleFonts.inter(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: kPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: ratio.clamp(0.0, 1.0),
+                        minHeight: 7,
+                        backgroundColor: kPrimary.withValues(alpha: 0.12),
+                        valueColor: const AlwaysStoppedAnimation<Color>(kPrimary),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
     );
   }
 
@@ -323,7 +458,7 @@ class _AnalyticsPageState extends State<AnalyticsPage>
         x: idx,
         barRods: [
           BarChartRodData(
-            toY: value <= 0 ? 0.1 : value,
+            toY: value <= 0 ? 0.0 : value,
             gradient: LinearGradient(
               colors: [kPrimary, kPrimary.withValues(alpha: 0.5)],
               begin: Alignment.topCenter,
@@ -339,13 +474,14 @@ class _AnalyticsPageState extends State<AnalyticsPage>
 
   double _forecastNextMonth() {
     final monthlyTotals = <String, double>{};
+    // _transactions is ordered newest-first (date DESC), so keys preserve
+    // most-recent-month-first order.
     for (final t in _transactions) {
       final key = '${t.date.year}-${t.date.month}';
       monthlyTotals[key] = (monthlyTotals[key] ?? 0) + t.totalAmount;
     }
     if (monthlyTotals.isEmpty) return 0;
-    final values =
-        monthlyTotals.values.toList().reversed.take(3).toList();
+    final values = monthlyTotals.values.take(3).toList();
     return values.fold<double>(0, (sum, v) => sum + v) / values.length;
   }
 }

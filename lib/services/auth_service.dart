@@ -1,3 +1,5 @@
+import 'package:agrivault/services/database_helper.dart';
+import 'package:agrivault/services/sync_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'dart:async';
@@ -70,9 +72,13 @@ class AuthService {
 
   Future<void> sendPasswordResetEmail(String email) async {
     try {
-      await _auth.sendPasswordResetEmail(email: email);
+      await _auth.sendPasswordResetEmail(email: email).timeout(const Duration(seconds: 10));
     } on FirebaseAuthException catch (e) {
-      _logger.e("Password reset failed: ${e.message}");
+      _logger.e("Password reset failed: ${e.code} - ${e.message}");
+      rethrow;
+    } on TimeoutException {
+      _logger.w('Password reset request timed out.');
+      throw Exception("The request timed out. Please check your connection.");
     }
   }
 
@@ -86,6 +92,14 @@ class AuthService {
   }
 
   Future<void> signOut() async {
+    try {
+      await SyncService().syncNow().timeout(const Duration(seconds: 3));
+    } catch (_) {
+      // Offline or timed out — unsynced edits stay safely in per-user SQLite.
+    }
+    SyncService().resetOnSignOut();
+    await DatabaseHelper().closeDatabase();
+
     try {
       if (await _googleSignIn.isSignedIn()) {
         await _googleSignIn.signOut();

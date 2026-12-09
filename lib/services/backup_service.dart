@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:agrivault/services/database_helper.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Manages database backup and restore operations via Firebase Storage.
@@ -22,7 +23,7 @@ class BackupService {
 
     return {
       'backupTimestamp': DateTime.now().toIso8601String(),
-      'schemaVersion': schemaVersion ?? '7',
+      'schemaVersion': schemaVersion ?? '11',
       'backupVersion': backupVersion ?? '1',
       'transactionCount': transactions.length,
       'partyCount': parties.length,
@@ -48,7 +49,7 @@ class BackupService {
 
   /// Returns current schema version from metadata.
   Future<String> getSchemaVersion() async {
-    return await _db.getMetadata('schemaVersion') ?? '7';
+    return await _db.getMetadata('schemaVersion') ?? '11';
   }
 
   /// Uploads the backup to Firebase Storage using a multi-version strategy.
@@ -122,7 +123,7 @@ class BackupService {
       }
     } catch (e) {
       // Don't fail the backup if cleanup fails
-      print('Failed to cleanup historical backups: $e');
+      debugPrint('Failed to cleanup historical backups: $e');
     }
   }
 
@@ -175,13 +176,21 @@ class BackupService {
       throw Exception('Downloaded backup failed validation. Restore aborted.');
     }
 
-    final currentSchema = await getSchemaVersion();
-    if ((snapshot['schemaVersion'] as String) != currentSchema) {
-      throw Exception('Schema version mismatch. Please update the app.');
+    final currentSchema = int.tryParse(await getSchemaVersion()) ?? 11;
+    final backupSchema = int.tryParse('${snapshot['schemaVersion'] ?? ''}');
+    if (backupSchema == null || backupSchema < 7 || backupSchema > currentSchema) {
+      throw Exception('Unsupported backup schema version. Please update the app.');
     }
 
-    // 2. Parse Lists
-    final transactionsList = List<Map<String, dynamic>>.from(snapshot['transactions'] as List);
+    // 2. Parse & normalize lists for backward compatibility across v7–v11 backups
+    final transactionsList = List<Map<String, dynamic>>.from(
+      (snapshot['transactions'] as List).map((item) {
+        final m = Map<String, dynamic>.from(item as Map);
+        m.putIfAbsent('operationType', () => 'general');
+        m.putIfAbsent('legacyPaidBaseline', () => 0);
+        return m;
+      }),
+    );
     final partiesList = List<Map<String, dynamic>>.from(snapshot['parties'] as List);
     
     // Fallback for Generation A/B backups that do not contain payment_events
@@ -199,6 +208,7 @@ class BackupService {
     try {
       // 4. Safe Wipe and Batch Insert
       await _db.executeRestoreBatch(transactionsList, partiesList, paymentEventsList, businessProfile);
+      await _db.mergeDuplicateParties();
       
       // 5. Cleanup and Record Success
       await deleteEmergencyBackup();
@@ -212,7 +222,9 @@ class BackupService {
 
   Future<File> _getEmergencyBackupFile() async {
     final dir = await getApplicationDocumentsDirectory();
-    return File('${dir.path}/emergency_backup.json');
+    final uid = _auth.currentUser?.uid ?? 'guest';
+    final safeUid = uid.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    return File('${dir.path}/emergency_backup_$safeUid.json');
   }
 
   Future<void> createEmergencyBackup() async {

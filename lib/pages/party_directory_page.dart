@@ -1,15 +1,28 @@
 import 'package:agrivault/models/party_model.dart';
 import 'package:agrivault/models/transaction_model.dart';
+import 'package:agrivault/providers/profile_provider.dart';
 import 'package:agrivault/services/database_helper.dart';
 import 'package:agrivault/utils/app_constants.dart';
+import 'package:agrivault/utils/app_strings.dart';
 import 'package:agrivault/widgets/agri_card.dart';
 import 'package:agrivault/widgets/shimmer_card.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
+
 class PartyDirectoryPage extends StatefulWidget {
-  const PartyDirectoryPage({super.key});
+  final bool showBackButton;
+  final ValueListenable<int>? refreshNotifier;
+
+  const PartyDirectoryPage({
+    super.key,
+    this.showBackButton = true,
+    this.refreshNotifier,
+  });
 
   @override
   State<PartyDirectoryPage> createState() => _PartyDirectoryPageState();
@@ -26,10 +39,16 @@ class _PartyDirectoryPageState extends State<PartyDirectoryPage> {
     super.initState();
     _loadParties();
     _searchController.addListener(_loadParties);
+    widget.refreshNotifier?.addListener(_onExternalRefresh);
+  }
+
+  void _onExternalRefresh() {
+    if (mounted) _loadParties();
   }
 
   @override
   void dispose() {
+    widget.refreshNotifier?.removeListener(_onExternalRefresh);
     _searchController.dispose();
     super.dispose();
   }
@@ -59,7 +78,8 @@ class _PartyDirectoryPageState extends State<PartyDirectoryPage> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: const Text('People Ledger'),
+        automaticallyImplyLeading: widget.showBackButton,
+        title: Text(AppStrings.of(context).peopleLedgerTitle),
         iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
       ),
       body: Padding(
@@ -173,9 +193,12 @@ class _PartyDirectoryPageState extends State<PartyDirectoryPage> {
                               const SizedBox(height: 10),
                           itemBuilder: (context, index) {
                             final party = _parties[index];
-                            return PartyCard(party: party)
+                            return PartyCard(
+                              party: party,
+                              onReturn: _loadParties,
+                            )
                                 .animate()
-                                .fade(duration: 300.ms, delay: (50 * index).ms)
+                                .fade(duration: 300.ms, delay: (50 * index.clamp(0, 8)).ms)
                                 .slideY(begin: 0.1, curve: Curves.easeOutQuad);
                           },
                         ),
@@ -250,8 +273,9 @@ class _StatBadge extends StatelessWidget {
 // ── Party card ────────────────────────────────────────────────────
 class PartyCard extends StatefulWidget {
   final Party party;
+  final VoidCallback? onReturn;
 
-  const PartyCard({super.key, required this.party});
+  const PartyCard({super.key, required this.party, this.onReturn});
 
   @override
   State<PartyCard> createState() => _PartyCardState();
@@ -267,10 +291,11 @@ class _PartyCardState extends State<PartyCard> {
 
     return GestureDetector(
       onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) {
+      onTapUp: (_) async {
         setState(() => _pressed = false);
-        Navigator.pushNamed(context, '/party_ledger',
+        await Navigator.pushNamed(context, '/party_ledger',
             arguments: widget.party);
+        widget.onReturn?.call();
       },
       onTapCancel: () => setState(() => _pressed = false),
       child: AnimatedScale(
@@ -337,26 +362,27 @@ class _PartyCardState extends State<PartyCard> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Row(
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 4,
                       children: [
-                        // Type chip
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: kPrimary.withValues(alpha: 0.10),
-                            borderRadius: BorderRadius.circular(20),
+                        if (widget.party.hasGrainTrade)
+                          _PartyServiceChip(
+                            label: 'Grain Trade',
+                            color: kPrimary,
                           ),
-                          child: Text(
-                            widget.party.type.label,
-                            style: GoogleFonts.inter(
-                              color: kPrimary,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                            ),
+                        if (widget.party.hasCleaningWork)
+                          _PartyServiceChip(
+                            label: 'Cleaning Work',
+                            color: kSuccessGreen,
                           ),
-                        ),
-                        const SizedBox(width: 6),
+                        if (!widget.party.hasGrainTrade &&
+                            !widget.party.hasCleaningWork)
+                          _PartyServiceChip(
+                            label: widget.party.type.label,
+                            color: kPrimary,
+                          ),
                         Text(
                           '· ${widget.party.transactionCount} entries',
                           style: GoogleFonts.inter(
@@ -405,6 +431,56 @@ class _PartyCardState extends State<PartyCard> {
   }
 }
 
+enum LedgerSegment {
+  all,
+  grainTrade,
+  cleaningWork,
+}
+
+List<Transaction> filterLedgerTransactions(
+  List<Transaction> transactions,
+  LedgerSegment segment,
+) {
+  switch (segment) {
+    case LedgerSegment.all:
+      return transactions;
+    case LedgerSegment.grainTrade:
+      return transactions
+          .where((t) => t.mode == TransactionMode.grainTrade)
+          .toList();
+    case LedgerSegment.cleaningWork:
+      return transactions
+          .where((t) => t.mode == TransactionMode.cleaningPackaging)
+          .toList();
+  }
+}
+
+class _PartyServiceChip extends StatelessWidget {
+  final String label;
+  final Color color;
+
+  const _PartyServiceChip({required this.label, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        label,
+        style: GoogleFonts.inter(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
 // ── Party Ledger Page ─────────────────────────────────────────────
 class PartyLedgerPage extends StatefulWidget {
   final Party party;
@@ -417,29 +493,78 @@ class PartyLedgerPage extends StatefulWidget {
 
 class _PartyLedgerPageState extends State<PartyLedgerPage> {
   final DatabaseHelper _dbHelper = DatabaseHelper();
+  late Party _party;
   List<Transaction> _transactions = [];
   bool _isLoading = true;
+  LedgerSegment _selectedSegment = LedgerSegment.all;
 
   @override
   void initState() {
     super.initState();
+    _party = widget.party;
     _loadTransactions();
   }
 
   Future<void> _loadTransactions() async {
-    final partyId = widget.party.id;
+    final partyId = _party.id;
     if (partyId == null) return;
     final data = await _dbHelper.getTransactionsForParty(partyId);
+    final refreshedParty = await _dbHelper.getPartyById(partyId);
     if (mounted) {
       setState(() {
         _transactions = data;
+        if (refreshedParty != null) _party = refreshedParty;
         _isLoading = false;
       });
     }
   }
 
-  // ── Computed stats ──────────────────────────────────────
-  double get _totalOutstanding => _transactions.fold<double>(
+  Future<void> _showEditContactSheet() async {
+    final partyId = _party.id;
+    if (partyId == null) return;
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => EditPartyContactDialog(
+        party: _party,
+        onSave: (phone, address, notes) => _dbHelper.updatePartyDetails(
+          partyId,
+          phone: phone,
+          address: address,
+          notes: notes,
+        ),
+      ),
+    );
+
+    if (saved == true) {
+      await _loadTransactions();
+    }
+  }
+
+  Future<void> _sendPaymentReminder(double outstandingAmount) async {
+    final company = context.read<ProfileProvider>().companyName;
+    final sender =
+        (company != null && company.trim().isNotEmpty) ? company.trim() : 'AgriVault';
+    final phoneLine =
+        (_party.phone != null && _party.phone!.isNotEmpty) ? ' (${_party.phone})' : '';
+    final segmentLabel = _selectedSegment == LedgerSegment.grainTrade
+        ? 'Grain Trade'
+        : _selectedSegment == LedgerSegment.cleaningWork
+            ? 'Cleaning Work'
+            : 'Account';
+    final msg =
+        'Hello ${_party.name}$phoneLine,\n\n'
+        'Friendly payment reminder from $sender: '
+        'your $segmentLabel outstanding balance is ₹${outstandingAmount.toStringAsFixed(0)}.\n\n'
+        'Thank you!';
+    await Share.share(msg);
+  }
+
+  List<Transaction> get _visibleTransactions =>
+      filterLedgerTransactions(_transactions, _selectedSegment);
+
+  // ── Computed stats (for the active segment) ─────────────
+  double _outstandingFor(List<Transaction> list) => list.fold<double>(
         0,
         (sum, t) => sum + (t.outstandingAmount ?? 0),
       );
@@ -448,22 +573,113 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final total = _transactions.fold<double>(
-        0, (sum, t) => sum + t.totalAmount);
-    final avg = _transactions.isEmpty ? 0.0 : total / _transactions.length;
+    final visible = _visibleTransactions;
+    final total = visible.fold<double>(0, (sum, t) => sum + t.totalAmount);
+    final avg = visible.isEmpty ? 0.0 : total / visible.length;
+    final segmentOutstanding = _outstandingFor(visible);
+
+    final grainCount =
+        filterLedgerTransactions(_transactions, LedgerSegment.grainTrade)
+            .length;
+    final cleaningCount =
+        filterLedgerTransactions(_transactions, LedgerSegment.cleaningWork)
+            .length;
+
+    final hasContact = (_party.phone?.isNotEmpty == true) ||
+        (_party.address?.isNotEmpty == true) ||
+        (_party.notes?.isNotEmpty == true);
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: Text(widget.party.name),
+        title: Text(_party.name),
         iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.edit_note_rounded, color: kPrimary),
+            tooltip: 'Edit Contact Details',
+            onPressed: _showEditContactSheet,
+          ),
+        ],
       ),
       body: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
+            if (hasContact) ...[
+              AgriCard(
+                radius: 12,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (_party.phone?.isNotEmpty == true)
+                      Row(
+                        children: [
+                          const Icon(Icons.phone_outlined,
+                              size: 15, color: kPrimary),
+                          const SizedBox(width: 6),
+                          Text(
+                            _party.phone!,
+                            style: GoogleFonts.inter(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                        ],
+                      ),
+                    if (_party.address?.isNotEmpty == true) ...[
+                      if (_party.phone?.isNotEmpty == true)
+                        const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(Icons.location_on_outlined,
+                              size: 15, color: kPrimary),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              _party.address!,
+                              style: GoogleFonts.inter(
+                                fontSize: 12,
+                                color: theme.colorScheme.onSurface
+                                    .withValues(alpha: 0.7),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (_party.notes?.isNotEmpty == true) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        _party.notes!,
+                        style: GoogleFonts.inter(
+                          fontSize: 11.5,
+                          fontStyle: FontStyle.italic,
+                          color: theme.colorScheme.onSurface
+                              .withValues(alpha: 0.55),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            // ── Segmented filter (All / Grain Trade / Cleaning Work) ──
+            _LedgerSegmentBar(
+              selected: _selectedSegment,
+              allCount: _transactions.length,
+              grainCount: grainCount,
+              cleaningCount: cleaningCount,
+              onChanged: (seg) => setState(() => _selectedSegment = seg),
+            ),
+            const SizedBox(height: 14),
+
             // ── Stats card ───────────────────────────────────────────
             AgriCard(
               radius: 14,
@@ -478,7 +694,7 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                           label: 'Entries',
                           value: _isLoading
                               ? '—'
-                              : _transactions.length.toString(),
+                              : visible.length.toString(),
                         ),
                       ),
                       Container(
@@ -508,7 +724,7 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                     ],
                   ),
                   // Outstanding balance warning — shown only when > 0
-                  if (!_isLoading && _totalOutstanding > 0) ...[
+                  if (!_isLoading && segmentOutstanding > 0) ...[
                     const SizedBox(height: 10),
                     Container(
                       width: double.infinity,
@@ -538,13 +754,46 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                               ),
                             ],
                           ),
-                          Text(
-                            '₹${_totalOutstanding.toStringAsFixed(0)}',
-                            style: GoogleFonts.inter(
-                              color: kDangerRed,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                            ),
+                          Row(
+                            children: [
+                              Text(
+                                '₹${segmentOutstanding.toStringAsFixed(0)}',
+                                style: GoogleFonts.inter(
+                                  color: kDangerRed,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              GestureDetector(
+                                onTap: () =>
+                                    _sendPaymentReminder(segmentOutstanding),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: kDangerRed.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.share_rounded,
+                                          size: 12, color: kDangerRed),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'Remind',
+                                        style: GoogleFonts.inter(
+                                          color: kDangerRed,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -553,14 +802,14 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             
             // ── Customer Intelligence ────────────────────────────────
             GestureDetector(
               onTap: () => Navigator.pushNamed(
                 context,
                 '/customer_intelligence',
-                arguments: widget.party.id,
+                arguments: _party.id,
               ),
               child: AgriCard(
                 radius: 14,
@@ -589,7 +838,7 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                             ),
                           ),
                           Text(
-                            'View health score and risk factors',
+                            'Combined health score across all work',
                             style: GoogleFonts.inter(
                               fontSize: 12,
                               color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
@@ -606,16 +855,20 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
 
             // ── Transaction list ──────────────────────────────────────
             Expanded(
               child: _isLoading
                   ? const ShimmerList(count: 4, cardHeight: 80)
-                  : _transactions.isEmpty
+                  : visible.isEmpty
                       ? Center(
                           child: Text(
-                            'No transactions found.',
+                            _selectedSegment == LedgerSegment.grainTrade
+                                ? 'No grain trading entries yet.'
+                                : _selectedSegment == LedgerSegment.cleaningWork
+                                    ? 'No cleaning work entries yet.'
+                                    : 'No transactions found.',
                             style: GoogleFonts.inter(
                               color: theme.colorScheme.onSurface
                                   .withValues(alpha: 0.45),
@@ -623,11 +876,11 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                           ),
                         )
                       : ListView.separated(
-                          itemCount: _transactions.length,
+                          itemCount: visible.length,
                           separatorBuilder: (_, __) =>
                               const SizedBox(height: 10),
                           itemBuilder: (context, index) {
-                            final t = _transactions[index];
+                            final t = visible[index];
                             final modeColor =
                                 t.mode == TransactionMode.grainTrade
                                     ? kPrimary
@@ -638,11 +891,16 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                                     ? t.outstandingAmount!
                                     : null;
                             return GestureDetector(
-                              onTap: () => Navigator.pushNamed(
-                                context,
-                                '/transaction_details',
-                                arguments: t,
-                              ),
+                              onTap: () async {
+                                final result = await Navigator.pushNamed(
+                                  context,
+                                  '/transaction_details',
+                                  arguments: t,
+                                );
+                                if (result == true) {
+                                  _loadTransactions();
+                                }
+                              },
                               child: Container(
                                 padding: const EdgeInsets.all(14),
                                 decoration: BoxDecoration(
@@ -716,12 +974,279 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                                   ],
                                 ),
                               ),
-                            ).animate().fade(duration: 300.ms, delay: (40 * index).ms).slideX(begin: 0.05, curve: Curves.easeOutQuad);
+                            ).animate().fade(duration: 300.ms, delay: (40 * index.clamp(0, 8)).ms).slideX(begin: 0.05, curve: Curves.easeOutQuad);
                            },
                         ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class EditPartyContactDialog extends StatefulWidget {
+  final Party party;
+  final Future<void> Function(String phone, String address, String notes) onSave;
+
+  const EditPartyContactDialog({
+    super.key,
+    required this.party,
+    required this.onSave,
+  });
+
+  @override
+  State<EditPartyContactDialog> createState() =>
+      _EditPartyContactDialogState();
+}
+
+class _EditPartyContactDialogState extends State<EditPartyContactDialog> {
+  late final TextEditingController _phoneCtrl;
+  late final TextEditingController _addressCtrl;
+  late final TextEditingController _notesCtrl;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _phoneCtrl = TextEditingController(text: widget.party.phone ?? '');
+    _addressCtrl = TextEditingController(text: widget.party.address ?? '');
+    _notesCtrl = TextEditingController(text: widget.party.notes ?? '');
+  }
+
+  @override
+  void dispose() {
+    _phoneCtrl.dispose();
+    _addressCtrl.dispose();
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleSave() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      await widget.onSave(
+        _phoneCtrl.text,
+        _addressCtrl.text,
+        _notesCtrl.text,
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to save contact details: $e'),
+          backgroundColor: kDangerRed,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: theme.cardColor,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: kPrimary.withValues(alpha: 0.20)),
+          boxShadow: const [kShadowMd],
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Contact & Notes — ${widget.party.name}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: kPrimary,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      Icons.close,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
+                    ),
+                    onPressed:
+                        _isSaving ? null : () => Navigator.of(context).pop(false),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _phoneCtrl,
+                keyboardType: TextInputType.phone,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: 'Phone Number',
+                  hintText: 'e.g. 9876543210',
+                  prefixIcon: Icon(Icons.phone_outlined, color: kPrimary),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _addressCtrl,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: 'Village / Mandi Address',
+                  hintText: 'e.g. Village Rampur, Tehsil...',
+                  prefixIcon: Icon(Icons.location_on_outlined, color: kPrimary),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _notesCtrl,
+                maxLines: 2,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(
+                  labelText: 'Notes',
+                  hintText: 'Optional account notes...',
+                  prefixIcon: Icon(Icons.note_outlined, color: kPrimary),
+                ),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                height: 46,
+                child: ElevatedButton(
+                  onPressed: _isSaving ? null : _handleSave,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: kPrimary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: _isSaving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : Text(
+                          'Save Details',
+                          style: GoogleFonts.inter(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LedgerSegmentBar extends StatelessWidget {
+  final LedgerSegment selected;
+  final int allCount;
+  final int grainCount;
+  final int cleaningCount;
+  final ValueChanged<LedgerSegment> onChanged;
+
+  const _LedgerSegmentBar({
+    required this.selected,
+    required this.allCount,
+    required this.grainCount,
+    required this.cleaningCount,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    Widget buildTab({
+      required LedgerSegment segment,
+      required String label,
+      required int count,
+      required Color accent,
+    }) {
+      final isSelected = selected == segment;
+      return Expanded(
+        child: GestureDetector(
+          onTap: () => onChanged(segment),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+            decoration: BoxDecoration(
+              color: isSelected ? accent : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              '$label ($count)',
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: isSelected
+                    ? Colors.white
+                    : theme.colorScheme.onSurface.withValues(alpha: 0.65),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.07)
+              : kPrimary.withValues(alpha: 0.18),
+        ),
+        boxShadow: isDark ? [] : [kShadowSm],
+      ),
+      child: Row(
+        children: [
+          buildTab(
+            segment: LedgerSegment.all,
+            label: 'All',
+            count: allCount,
+            accent: kPrimaryDeep,
+          ),
+          buildTab(
+            segment: LedgerSegment.grainTrade,
+            label: 'Grain Trade',
+            count: grainCount,
+            accent: kPrimary,
+          ),
+          buildTab(
+            segment: LedgerSegment.cleaningWork,
+            label: 'Cleaning',
+            count: cleaningCount,
+            accent: kSuccessGreen,
+          ),
+        ],
       ),
     );
   }

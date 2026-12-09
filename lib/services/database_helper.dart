@@ -1,6 +1,10 @@
+import 'dart:io';
+
 import 'package:agrivault/models/transaction_model.dart';
 import 'package:agrivault/models/party_model.dart';
 import 'package:agrivault/models/payment_event_model.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart' hide Transaction;
 import 'package:path/path.dart';
 
@@ -10,22 +14,164 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   static Database? _database;
+  static String? _activeDbName;
+  static Future<Database>? _openingDb;
+  static String? _openingDbName;
 
-  Future<Database> get database async {
-    if (_database != null) return _database!;
-    _database = await _initDB();
-    return _database!;
+  /// Optional callback invoked after any local business data mutation.
+  /// Wired by [SyncService] to queue automatic background cloud sync.
+  static VoidCallback? onLocalMutation;
+
+  /// Returns an isolated SQLite filename for [uid].
+  static String dbNameForUid(String? uid) {
+    if (uid == null || uid.trim().isEmpty) {
+      return 'agrivault_guest.db';
+    }
+    final sanitized = uid.trim().replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    return 'agrivault_$sanitized.db';
   }
 
-  Future<Database> _initDB() async {
-    String path = join(await getDatabasesPath(), 'agrivault.db');
+  User? _safeCurrentUser() {
+    try {
+      return FirebaseAuth.instance.currentUser;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Database> get database async {
+    final user = _safeCurrentUser();
+    final targetDbName = dbNameForUid(user?.uid);
+
+    if (_database != null && _activeDbName == targetDbName) {
+      return _database!;
+    }
+
+    if (_openingDb != null && _openingDbName == targetDbName) {
+      return _openingDb!;
+    }
+
+    // Serialize open/switch to prevent concurrent openDatabase races
+    if (_openingDb != null) {
+      await _openingDb;
+    }
+
+    if (_database != null && _activeDbName == targetDbName) {
+      return _database!;
+    }
+
+    final future = _switchAndOpenDb(targetDbName, userEmail: user?.email);
+    _openingDb = future;
+    _openingDbName = targetDbName;
+    try {
+      return await future;
+    } finally {
+      if (identical(_openingDb, future)) {
+        _openingDb = null;
+        _openingDbName = null;
+      }
+    }
+  }
+
+  Future<Database> _switchAndOpenDb(
+    String targetDbName, {
+    String? userEmail,
+  }) async {
+    if (_database != null) {
+      await _database!.close();
+      _database = null;
+      _activeDbName = null;
+    }
+
+    final opened = await _initDB(targetDbName, userEmail: userEmail);
+    _database = opened;
+    _activeDbName = targetDbName;
+    return opened;
+  }
+
+  /// Closes the active database connection (e.g. on sign-out so the next
+  /// account opens its own isolated database file).
+  Future<void> closeDatabase() async {
+    if (_openingDb != null) {
+      try {
+        await _openingDb;
+      } catch (_) {}
+    }
+    if (_database != null) {
+      await _database!.close();
+      _database = null;
+      _activeDbName = null;
+    }
+  }
+
+  Future<Database> _initDB(String dbName, {String? userEmail}) async {
+    final dbDir = await getDatabasesPath();
+    final path = join(dbDir, dbName);
+
+    if (dbName != 'agrivault_guest.db') {
+      await _migrateLegacyDbIfOwner(dbDir, path, userEmail);
+    }
+
     return await openDatabase(
       path,
-      version: 9,
+      version: 11,
       onConfigure: _onConfigure,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
+  }
+
+  /// Safely migrates the old shared `agrivault.db` into the owner's per-user
+  /// database file once, only when the legacy `users` table matches [userEmail]
+  /// (or has no registered users yet). Prevents another account on the same
+  /// device from inheriting someone else's data.
+  Future<void> _migrateLegacyDbIfOwner(
+    String dbDir,
+    String targetPath,
+    String? userEmail,
+  ) async {
+    try {
+      if (File(targetPath).existsSync()) return;
+      final legacyPath = join(dbDir, 'agrivault.db');
+      final legacyFile = File(legacyPath);
+      if (!legacyFile.existsSync()) return;
+
+      bool shouldMigrate = false;
+      Database? legacyDb;
+      try {
+        legacyDb = await openReadOnlyDatabase(legacyPath);
+        final users = await legacyDb.query('users', columns: ['email']);
+        if (users.isEmpty) {
+          final txCount = Sqflite.firstIntValue(
+                await legacyDb.rawQuery('SELECT COUNT(*) FROM transactions'),
+              ) ??
+              0;
+          shouldMigrate = txCount > 0;
+        } else if (userEmail != null && userEmail.trim().isNotEmpty) {
+          final normalized = userEmail.trim().toLowerCase();
+          shouldMigrate = users.any(
+            (u) =>
+                (u['email'] as String?)?.trim().toLowerCase() == normalized,
+          );
+        }
+      } finally {
+        await legacyDb?.close();
+      }
+
+      if (shouldMigrate) {
+        await legacyFile.copy(targetPath);
+        final migratedMarker = File(join(dbDir, 'agrivault.db.migrated'));
+        if (!migratedMarker.existsSync()) {
+          await legacyFile.rename(migratedMarker.path);
+        }
+      }
+    } catch (e) {
+      debugPrint('Legacy DB migration skipped: $e');
+    }
+  }
+
+  void _notifyLocalMutation() {
+    onLocalMutation?.call();
   }
 
   Future<void> _onConfigure(Database db) async {
@@ -50,14 +196,15 @@ class DatabaseHelper {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         partyId INTEGER,
         operationType TEXT NOT NULL DEFAULT 'general',
+        tradeDirection TEXT,
         customerName TEXT NOT NULL,
         grainType TEXT NOT NULL,
-        quantity INTEGER NOT NULL,
+        quantity REAL NOT NULL,
         paymentMethod TEXT NOT NULL,
         totalAmount REAL NOT NULL,
         date TEXT NOT NULL,
-        labourQty INTEGER,
-        labourAmt INTEGER,
+        labourQty REAL,
+        labourAmt REAL,
         ppBags INTEGER,
         ppAmt INTEGER,
         medBalls INTEGER,
@@ -65,7 +212,7 @@ class DatabaseHelper {
         userName TEXT,
         companyName TEXT,
         userProfileImagePath TEXT,
-        chargesPerQuintal INTEGER,
+        chargesPerQuintal REAL,
         paymentStatus TEXT,
         amountPaid REAL,
         outstandingAmount REAL,
@@ -80,6 +227,9 @@ class DatabaseHelper {
     ''');
 
     await _createPartyTable(db);
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_transactions_partyId ON transactions(partyId)',
+    );
     await _createMetadataTable(db);
     await _createPaymentEventsTable(db);
   }
@@ -134,7 +284,7 @@ class DatabaseHelper {
     ''');
     // Seed initial values
     await db.execute(
-      "INSERT OR IGNORE INTO app_metadata (key, value) VALUES ('schemaVersion', '8')",
+      "INSERT OR IGNORE INTO app_metadata (key, value) VALUES ('schemaVersion', '11')",
     );
     await db.execute(
       "INSERT OR IGNORE INTO app_metadata (key, value) VALUES ('lastBackupDate', NULL)",
@@ -142,6 +292,19 @@ class DatabaseHelper {
     await db.execute(
       "INSERT OR IGNORE INTO app_metadata (key, value) VALUES ('backupVersion', '1')",
     );
+  }
+
+  Future<void> _addColumnIfNotExists(
+    Database db,
+    String table,
+    String column,
+    String definition,
+  ) async {
+    final columns = await db.rawQuery('PRAGMA table_info($table)');
+    final exists = columns.any((col) => col['name'] == column);
+    if (!exists) {
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+    }
   }
 
   // ── Schema Migrations ─────────────────────────────────────────────
@@ -153,40 +316,37 @@ class DatabaseHelper {
       // v2 → v3 migration (legacy placeholder)
     }
     if (oldVersion < 4) {
-      var batch = db.batch();
-      batch.execute('ALTER TABLE transactions ADD COLUMN chargesPerQuintal INTEGER');
-      await batch.commit();
+      await _addColumnIfNotExists(
+          db, 'transactions', 'chargesPerQuintal', 'INTEGER');
     }
     if (oldVersion < 5) {
-      var batch = db.batch();
-      batch.execute(
-          "ALTER TABLE transactions ADD COLUMN operationType TEXT NOT NULL DEFAULT 'general'");
-      await batch.commit();
+      await _addColumnIfNotExists(
+          db, 'transactions', 'operationType', "TEXT NOT NULL DEFAULT 'general'");
     }
     if (oldVersion < 6) {
       await _createPartyTable(db);
-      var batch = db.batch();
-      batch.execute('ALTER TABLE transactions ADD COLUMN partyId INTEGER');
-      await batch.commit();
+      await _addColumnIfNotExists(db, 'transactions', 'partyId', 'INTEGER');
       await _backfillPartiesFromTransactions(db);
     }
     if (oldVersion < 7) {
       // ── R1: paymentStatus has NO DEFAULT — historical records remain NULL ──
       // This preserves financial accuracy. Only new transactions get explicit status.
-      await db.execute('ALTER TABLE transactions ADD COLUMN paymentStatus TEXT');
+      await _addColumnIfNotExists(db, 'transactions', 'paymentStatus', 'TEXT');
 
       // ── R2: Partial payment tracking — stored explicitly for query performance ──
-      await db.execute('ALTER TABLE transactions ADD COLUMN amountPaid REAL');
-      await db.execute('ALTER TABLE transactions ADD COLUMN outstandingAmount REAL');
+      await _addColumnIfNotExists(db, 'transactions', 'amountPaid', 'REAL');
+      await _addColumnIfNotExists(db, 'transactions', 'outstandingAmount', 'REAL');
 
       // Payment metadata
-      await db.execute('ALTER TABLE transactions ADD COLUMN paymentReceivedDate TEXT');
-      await db.execute('ALTER TABLE transactions ADD COLUMN paymentNotes TEXT');
+      await _addColumnIfNotExists(
+          db, 'transactions', 'paymentReceivedDate', 'TEXT');
+      await _addColumnIfNotExists(db, 'transactions', 'paymentNotes', 'TEXT');
 
       // ── Section 4: Audit trail ──
-      await db.execute('ALTER TABLE transactions ADD COLUMN createdAt TEXT');
-      await db.execute('ALTER TABLE transactions ADD COLUMN updatedAt TEXT');
-      await db.execute('ALTER TABLE transactions ADD COLUMN paymentReceivedAt TEXT');
+      await _addColumnIfNotExists(db, 'transactions', 'createdAt', 'TEXT');
+      await _addColumnIfNotExists(db, 'transactions', 'updatedAt', 'TEXT');
+      await _addColumnIfNotExists(
+          db, 'transactions', 'paymentReceivedAt', 'TEXT');
 
       // Safe backfill: use existing 'date' as proxy for audit timestamps only.
       // paymentStatus, amountPaid, outstandingAmount remain NULL — no financial assumption.
@@ -208,10 +368,12 @@ class DatabaseHelper {
     if (oldVersion < 8) {
       await _createPaymentEventsTable(db);
 
-      await db.execute('ALTER TABLE transactions ADD COLUMN transactionNote TEXT');
+      await _addColumnIfNotExists(db, 'transactions', 'transactionNote', 'TEXT');
 
       // Safely copy existing general notes into the new dedicated transactionNote column
-      await db.execute('UPDATE transactions SET transactionNote = paymentNotes');
+      await db.execute(
+        'UPDATE transactions SET transactionNote = paymentNotes WHERE transactionNote IS NULL',
+      );
 
       await db.execute(
         "INSERT OR REPLACE INTO app_metadata (key, value) VALUES ('schemaVersion', '8')",
@@ -220,18 +382,111 @@ class DatabaseHelper {
     if (oldVersion < 9) {
       // ── Phase 2B.5: Legacy Payment Baseline Fix ──
       // This column bridges the gap between historical payments and the event ledger.
-      await db.execute('ALTER TABLE transactions ADD COLUMN legacyPaidBaseline REAL DEFAULT 0');
+      await _addColumnIfNotExists(
+          db, 'transactions', 'legacyPaidBaseline', 'REAL DEFAULT 0');
 
       // Migration: For every transaction that existed BEFORE the payment event system,
       // its current amountPaid becomes its legacy baseline.
       await db.execute('''
         UPDATE transactions 
         SET legacyPaidBaseline = amountPaid 
-        WHERE amountPaid IS NOT NULL
+        WHERE amountPaid IS NOT NULL AND (legacyPaidBaseline IS NULL OR legacyPaidBaseline = 0)
       ''');
 
       await db.execute(
         "INSERT OR REPLACE INTO app_metadata (key, value) VALUES ('schemaVersion', '9')",
+      );
+    }
+    if (oldVersion < 10) {
+      // Unify parties by normalizedName so a single person appears once
+      // across both Grain Trade and Cleaning Work.
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_transactions_partyId ON transactions(partyId)',
+      );
+      await _mergeDuplicatePartiesByName(db);
+      await db.execute(
+        "INSERT OR REPLACE INTO app_metadata (key, value) VALUES ('schemaVersion', '10')",
+      );
+    }
+    if (oldVersion < 11) {
+      await _addColumnIfNotExists(db, 'transactions', 'tradeDirection', 'TEXT');
+      await db.execute(
+        "INSERT OR REPLACE INTO app_metadata (key, value) VALUES ('schemaVersion', '11')",
+      );
+    }
+  }
+
+  Future<void> mergeDuplicateParties() async {
+    final db = await database;
+    await _mergeDuplicatePartiesByName(db);
+  }
+
+  Future<void> _mergeDuplicatePartiesByName(Database db) async {
+    final rows = await db.query('parties', orderBy: 'createdAt ASC, id ASC');
+    final Map<String, List<Map<String, dynamic>>> grouped = {};
+    for (final row in rows) {
+      final key = (row['normalizedName'] as String?) ?? '';
+      if (key.isEmpty) continue;
+      grouped.putIfAbsent(key, () => []).add(row);
+    }
+
+    for (final group in grouped.values) {
+      if (group.length <= 1) continue;
+      final primary = group.first;
+      final primaryId = primary['id'] as int;
+
+      String? phone = primary['phone'] as String?;
+      String? address = primary['address'] as String?;
+      String? notes = primary['notes'] as String?;
+      String lastSeenAt = primary['lastSeenAt'] as String;
+      String latestName = primary['name'] as String;
+
+      final duplicateIds = <int>[];
+      for (var i = 1; i < group.length; i++) {
+        final dup = group[i];
+        final dupId = dup['id'] as int;
+        duplicateIds.add(dupId);
+
+        if ((phone == null || phone.trim().isEmpty) &&
+            (dup['phone'] as String?)?.trim().isNotEmpty == true) {
+          phone = dup['phone'] as String;
+        }
+        if ((address == null || address.trim().isEmpty) &&
+            (dup['address'] as String?)?.trim().isNotEmpty == true) {
+          address = dup['address'] as String;
+        }
+        if ((notes == null || notes.trim().isEmpty) &&
+            (dup['notes'] as String?)?.trim().isNotEmpty == true) {
+          notes = dup['notes'] as String;
+        }
+        final dupLastSeen = dup['lastSeenAt'] as String;
+        if (dupLastSeen.compareTo(lastSeenAt) > 0) {
+          lastSeenAt = dupLastSeen;
+          latestName = dup['name'] as String;
+        }
+      }
+
+      if (duplicateIds.isEmpty) continue;
+      final placeholders = List.filled(duplicateIds.length, '?').join(', ');
+      await db.rawUpdate(
+        'UPDATE transactions SET partyId = ? WHERE partyId IN ($placeholders)',
+        [primaryId, ...duplicateIds],
+      );
+      await db.update(
+        'parties',
+        {
+          'name': latestName,
+          'phone': phone,
+          'address': address,
+          'notes': notes,
+          'lastSeenAt': lastSeenAt,
+        },
+        where: 'id = ?',
+        whereArgs: [primaryId],
+      );
+      await db.rawDelete(
+        'DELETE FROM parties WHERE id IN ($placeholders)',
+        duplicateIds,
       );
     }
   }
@@ -288,8 +543,12 @@ class DatabaseHelper {
 
   Future<Map<String, dynamic>?> getUserByEmail(String email) async {
     final db = await database;
-    final result =
-        await db.query('users', where: 'email = ?', whereArgs: [email]);
+    final result = await db.query(
+      'users',
+      where: 'LOWER(email) = LOWER(?)',
+      whereArgs: [email.trim()],
+      limit: 1,
+    );
     return result.isNotEmpty ? result.first : null;
   }
 
@@ -300,13 +559,17 @@ class DatabaseHelper {
     final db = await database;
     final existing = await getUserByEmail(email);
     if (existing != null) return;
-    await db.insert('users', {
-      'name': name ?? email.split('@').first,
-      'email': email,
-      'password': '',
-      'companyName': '',
-      'profileImagePath': null,
-    });
+    await db.insert(
+      'users',
+      {
+        'name': name ?? email.split('@').first,
+        'email': email.trim(),
+        'password': '',
+        'companyName': '',
+        'profileImagePath': null,
+      },
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
   }
 
   Future<void> updateUserCompany(String email, String companyName) async {
@@ -326,6 +589,7 @@ class DatabaseHelper {
         whereArgs: [email],
       );
     }
+    _notifyLocalMutation();
   }
 
   Future<void> updateUserProfileImage(String email, String imagePath) async {
@@ -360,6 +624,7 @@ class DatabaseHelper {
     final Map<String, dynamic> row = {
       'partyId': partyId,
       'operationType': transaction.mode.storageValue,
+      'tradeDirection': transaction.tradeDirection?.storageValue,
       'customerName': transaction.customerName,
       'grainType': transaction.grainType,
       'quantity': transaction.quantity,
@@ -383,12 +648,90 @@ class DatabaseHelper {
       'legacyPaidBaseline': transaction.legacyPaidBaseline ?? 0,
       'paymentReceivedDate': transaction.paymentReceivedDate?.toIso8601String(),
       'paymentNotes': transaction.paymentNotes,
+      'transactionNote': transaction.transactionNote,
       // Audit trail
       'createdAt': transaction.createdAt?.toIso8601String() ?? now,
       'updatedAt': transaction.updatedAt?.toIso8601String() ?? now,
       'paymentReceivedAt': transaction.paymentReceivedAt?.toIso8601String(),
     };
-    return await db.insert('transactions', row);
+    final insertedId = await db.insert('transactions', row);
+    _notifyLocalMutation();
+    return insertedId;
+  }
+
+  Future<void> updateTransaction(Transaction transaction) async {
+    final id = transaction.id;
+    if (id == null) {
+      throw ArgumentError('Cannot update a transaction without an ID.');
+    }
+    final db = await database;
+    final partyId = await _findOrCreateParty(
+      db,
+      transaction.customerName,
+      _partyTypeForMode(transaction.mode),
+    );
+
+    final events = await getPaymentEventsByTransactionId(id);
+    final eventsPaid = events.fold<double>(0.0, (sum, e) => sum + e.amount);
+    final legacyBaseline = transaction.legacyPaidBaseline ?? 0.0;
+    final totalRecordedPaid = eventsPaid + legacyBaseline;
+
+    final PaymentStatus? status;
+    final double amountPaid;
+    final double outstandingAmount;
+
+    if (events.isEmpty && legacyBaseline <= 0) {
+      if (transaction.paymentMethod.toLowerCase() == 'credit') {
+        status = PaymentStatus.pending;
+        amountPaid = 0.0;
+        outstandingAmount = transaction.totalAmount;
+      } else {
+        status = PaymentStatus.paid;
+        amountPaid = transaction.totalAmount;
+        outstandingAmount = 0.0;
+      }
+    } else {
+      amountPaid = totalRecordedPaid;
+      final remaining = transaction.totalAmount - totalRecordedPaid;
+      outstandingAmount = remaining < 0 ? 0.0 : remaining;
+      if (totalRecordedPaid == 0) {
+        status = PaymentStatus.pending;
+      } else if (totalRecordedPaid >= transaction.totalAmount - 0.01) {
+        status = PaymentStatus.paid;
+      } else {
+        status = PaymentStatus.partiallyPaid;
+      }
+    }
+
+    final now = DateTime.now().toIso8601String();
+    await db.update(
+      'transactions',
+      {
+        'partyId': partyId,
+        'operationType': transaction.mode.storageValue,
+        'tradeDirection': transaction.tradeDirection?.storageValue,
+        'customerName': transaction.customerName,
+        'grainType': transaction.grainType,
+        'quantity': transaction.quantity,
+        'paymentMethod': transaction.paymentMethod,
+        'totalAmount': transaction.totalAmount,
+        'labourQty': transaction.labourQty,
+        'labourAmt': transaction.labourAmt,
+        'ppBags': transaction.ppBags,
+        'ppAmt': transaction.ppAmt,
+        'medBalls': transaction.medBalls,
+        'medAmt': transaction.medAmt,
+        'chargesPerQuintal': transaction.chargesPerQuintal,
+        'transactionNote': transaction.transactionNote,
+        'paymentStatus': status.storageValue,
+        'amountPaid': amountPaid,
+        'outstandingAmount': outstandingAmount,
+        'updatedAt': now,
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    _notifyLocalMutation();
   }
 
   Future<List<Transaction>> getTransactions() async {
@@ -444,11 +787,13 @@ class DatabaseHelper {
 
   Future<int> deleteTransaction(DateTime date) async {
     final db = await database;
-    return await db.delete(
+    final count = await db.delete(
       'transactions',
       where: 'date = ?',
       whereArgs: [date.toIso8601String()],
     );
+    if (count > 0) _notifyLocalMutation();
+    return count;
   }
 
   // ── Payment Event Methods (Immutable Ledger) ──────────────────────
@@ -460,6 +805,7 @@ class DatabaseHelper {
       event.toMap(),
       conflictAlgorithm: ConflictAlgorithm.fail,
     );
+    _notifyLocalMutation();
     return PaymentEvent.fromMap({
       ...event.toMap(),
       'id': id,
@@ -494,16 +840,20 @@ class DatabaseHelper {
 
   Future<int> deletePaymentEvent(int eventId) async {
     final db = await database;
-    return await db.delete(
+    final count = await db.delete(
       'payment_events',
       where: 'id = ?',
       whereArgs: [eventId],
     );
+    if (count > 0) _notifyLocalMutation();
+    return count;
   }
 
   Future<int> deleteTransactionById(int id) async {
     final db = await database;
-    return await db.delete('transactions', where: 'id = ?', whereArgs: [id]);
+    final count = await db.delete('transactions', where: 'id = ?', whereArgs: [id]);
+    if (count > 0) _notifyLocalMutation();
+    return count;
   }
 
   // ── Payment Tracking Methods ──────────────────────────────────────
@@ -538,6 +888,7 @@ class DatabaseHelper {
       updates['paymentReceivedAt'] = now;
     }
     await db.update('transactions', updates, where: 'id = ?', whereArgs: [id]);
+    _notifyLocalMutation();
   }
 
   /// R5: Returns count of transactions needing attention (pending + partially_paid).
@@ -583,7 +934,9 @@ class DatabaseHelper {
       SELECT
         p.*,
         COUNT(t.id) AS transactionCount,
-        COALESCE(SUM(t.totalAmount), 0) AS totalAmount
+        COALESCE(SUM(t.totalAmount), 0) AS totalAmount,
+        MAX(CASE WHEN t.operationType = 'grain_trade' THEN 1 ELSE 0 END) AS hasGrainTrade,
+        MAX(CASE WHEN t.operationType = 'cleaning_packaging' THEN 1 ELSE 0 END) AS hasCleaningWork
       FROM parties p
       LEFT JOIN transactions t ON t.partyId = p.id
       WHERE ? = '' OR p.normalizedName LIKE ?
@@ -591,6 +944,45 @@ class DatabaseHelper {
       ORDER BY p.lastSeenAt DESC
     ''', [normalizedQuery, '%$normalizedQuery%']);
     return rows.map(Party.fromMap).toList();
+  }
+
+  Future<Party?> getPartyById(int partyId) async {
+    final db = await database;
+    final rows = await db.rawQuery('''
+      SELECT
+        p.*,
+        COUNT(t.id) AS transactionCount,
+        COALESCE(SUM(t.totalAmount), 0) AS totalAmount,
+        MAX(CASE WHEN t.operationType = 'grain_trade' THEN 1 ELSE 0 END) AS hasGrainTrade,
+        MAX(CASE WHEN t.operationType = 'cleaning_packaging' THEN 1 ELSE 0 END) AS hasCleaningWork
+      FROM parties p
+      LEFT JOIN transactions t ON t.partyId = p.id
+      WHERE p.id = ?
+      GROUP BY p.id
+      LIMIT 1
+    ''', [partyId]);
+    if (rows.isEmpty) return null;
+    return Party.fromMap(rows.first);
+  }
+
+  Future<void> updatePartyDetails(
+    int partyId, {
+    String? phone,
+    String? address,
+    String? notes,
+  }) async {
+    final db = await database;
+    await db.update(
+      'parties',
+      {
+        'phone': phone?.trim().isEmpty == true ? null : phone?.trim(),
+        'address': address?.trim().isEmpty == true ? null : address?.trim(),
+        'notes': notes?.trim().isEmpty == true ? null : notes?.trim(),
+      },
+      where: 'id = ?',
+      whereArgs: [partyId],
+    );
+    _notifyLocalMutation();
   }
 
   Future<List<Transaction>> getTransactionsForParty(int partyId) async {
@@ -622,6 +1014,8 @@ class DatabaseHelper {
         id: maps[i]['id'] as int?,
         partyId: maps[i]['partyId'] as int?,
         mode: transactionModeFromStorage(maps[i]['operationType'] as String?),
+        tradeDirection:
+            tradeDirectionFromStorage(maps[i]['tradeDirection'] as String?),
         customerName: maps[i]['customerName'] as String,
         grainType: maps[i]['grainType'] as String,
         quantity: maps[i]['quantity'] as num,
@@ -630,10 +1024,10 @@ class DatabaseHelper {
         date: DateTime.parse(maps[i]['date'] as String),
         labourQty: (maps[i]['labourQty'] as num?)?.toDouble(),
         labourAmt: (maps[i]['labourAmt'] as num?)?.toDouble(),
-        ppBags: maps[i]['ppBags'] as int?,
-        ppAmt: maps[i]['ppAmt'] as int?,
-        medBalls: maps[i]['medBalls'] as int?,
-        medAmt: maps[i]['medAmt'] as int?,
+        ppBags: (maps[i]['ppBags'] as num?)?.toInt(),
+        ppAmt: (maps[i]['ppAmt'] as num?)?.toInt(),
+        medBalls: (maps[i]['medBalls'] as num?)?.toInt(),
+        medAmt: (maps[i]['medAmt'] as num?)?.toInt(),
         userName: maps[i]['userName'] as String?,
         companyName: maps[i]['companyName'] as String?,
         userProfileImagePath: maps[i]['userProfileImagePath'] as String?,
@@ -685,8 +1079,9 @@ class DatabaseHelper {
     final normalizedName = _normalizeName(cleanName);
     final existing = await db.query(
       'parties',
-      where: 'normalizedName = ? AND partyType = ?',
-      whereArgs: [normalizedName, partyType.storageValue],
+      where: 'normalizedName = ?',
+      whereArgs: [normalizedName],
+      orderBy: 'createdAt ASC, id ASC',
       limit: 1,
     );
     final now = DateTime.now().toIso8601String();

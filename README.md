@@ -6,9 +6,9 @@
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-%3E%3D3.2.3-0175C2?logo=dart&logoColor=white)](https://dart.dev)
-[![Storage](https://img.shields.io/badge/Database-Per--User%20SQLite%20(v11)-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org)
+[![Storage](https://img.shields.io/badge/Database-Per--User%20SQLite%20(v12)-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org)
 [![Cloud Sync](https://img.shields.io/badge/Sync-Offline--First%20Firebase-FFCA28?logo=firebase&logoColor=black)](https://firebase.google.com)
-[![Tests](https://img.shields.io/badge/Tests-18%20Passing-3DAA6D)](#quality--testing)
+[![Tests](https://img.shields.io/badge/Tests-19%20Passing-3DAA6D)](#quality--testing)
 [![License: MIT](https://img.shields.io/badge/License-MIT-DB944B.svg)](LICENSE)
 
 *Built for wholesale grain merchants, mandi traders, and agricultural cleaning & packaging operators—engineered with strict multi-account isolation, WhatsApp-style offline-first cloud sync, immutable payment ledgers, and live harvest analytics.*
@@ -52,14 +52,14 @@
 ```mermaid
 flowchart LR
     UI["Flutter UI (MainShell, Pages & Providers)"] --> DB["DatabaseHelper (agrivault_&lt;uid&gt;.db)"]
-    DB -->|Instant Local Save| SQLite[("Per-User SQLite v11")]
+    DB -->|Instant Local Save| SQLite[("Per-User SQLite v12")]
     DB -->|onLocalMutation Hook| Sync["SyncService (Debounced Queue)"]
     Sync -->|Online Auto-Upload| Storage[("Firebase Storage: users/&lt;uid&gt;/backups/latest.json")]
     Storage -->|Fresh Device Auto-Restore| DB
     Auth["Firebase Auth + Google Sign-In"] -->|UID Isolation & DB Switch| DB
 ```
 
-For full schema definitions, migration history (`v1 → v11`), payment math, and sync state transitions, see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/WORKFLOWS.md`](docs/WORKFLOWS.md).
+For full schema definitions, migration history (`v1 → v12`), payment math, and sync state transitions, see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/WORKFLOWS.md`](docs/WORKFLOWS.md).
 
 ---
 
@@ -72,7 +72,7 @@ agrivault/
 │       └── ci.yml                       # Automated analyze, test & APK build pipeline
 ├── android/                             # Android Gradle config, manifest & Firebase config
 ├── docs/
-│   ├── ARCHITECTURE.md                  # System architecture, DB schema v11 & sync design
+│   ├── ARCHITECTURE.md                  # System architecture, DB schema v12 & sync design
 │   ├── CITATIONS.md                     # Official data sources, APIs & package citations
 │   ├── DEPLOYMENT.md                    # Android APK/AAB, Firebase rules & iOS/TestFlight guide
 │   └── WORKFLOWS.md                     # Business, payment, export & sync workflows
@@ -87,7 +87,7 @@ agrivault/
 │   ├── widgets/                         # AgriCard, GrainRefreshLoader, PaymentUpdateDialog, ShimmerCard
 │   └── main.dart                        # Application entry point & route wiring
 ├── test/
-│   └── widget_test.dart                 # Unit & widget test suite (18 passing tests)
+│   └── widget_test.dart                 # Unit & widget test suite (19 passing tests)
 ├── CHANGELOG.md                         # Release notes & version milestones
 ├── CONTRIBUTING.md                      # Development & contribution guidelines
 ├── LICENSE                              # MIT License
@@ -133,7 +133,7 @@ See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for Firebase Storage security rul
 ## Quality & Testing
 
 - **Static Analysis**: `flutter analyze --no-pub` — **0 issues**
-- **Automated Tests**: `flutter test --no-pub` — **18/18 passing**, covering:
+- **Automated Tests**: `flutter test --no-pub` — **19/19 passing**, covering:
   - Model serialization (`Transaction`, `TradeDirection`, `Party` service capability flags)
   - `GrainRefreshLoader` & `GrainRefreshOverlay` animation rendering
   - `CustomerIntelligenceService` status reason & risk factor logic

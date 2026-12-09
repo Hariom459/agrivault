@@ -176,13 +176,13 @@ class BackupService {
       throw Exception('Downloaded backup failed validation. Restore aborted.');
     }
 
-    final currentSchema = int.tryParse(await getSchemaVersion()) ?? 11;
+    final currentSchema = int.tryParse(await getSchemaVersion()) ?? 12;
     final backupSchema = int.tryParse('${snapshot['schemaVersion'] ?? ''}');
     if (backupSchema == null || backupSchema < 7 || backupSchema > currentSchema) {
       throw Exception('Unsupported backup schema version. Please update the app.');
     }
 
-    // 2. Parse & normalize lists for backward compatibility across v7–v11 backups
+    // 2. Parse & normalize lists for backward compatibility across v7–v12 backups
     final transactionsList = List<Map<String, dynamic>>.from(
       (snapshot['transactions'] as List).map((item) {
         final m = Map<String, dynamic>.from(item as Map);
@@ -209,6 +209,7 @@ class BackupService {
       // 4. Safe Wipe and Batch Insert
       await _db.executeRestoreBatch(transactionsList, partiesList, paymentEventsList, businessProfile);
       await _db.mergeDuplicateParties();
+      await _db.backfillUpfrontPaymentEvents();
       
       // 5. Cleanup and Record Success
       await deleteEmergencyBackup();

@@ -114,7 +114,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 11,
+      version: 12,
       onConfigure: _onConfigure,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
@@ -284,7 +284,7 @@ class DatabaseHelper {
     ''');
     // Seed initial values
     await db.execute(
-      "INSERT OR IGNORE INTO app_metadata (key, value) VALUES ('schemaVersion', '11')",
+      "INSERT OR IGNORE INTO app_metadata (key, value) VALUES ('schemaVersion', '12')",
     );
     await db.execute(
       "INSERT OR IGNORE INTO app_metadata (key, value) VALUES ('lastBackupDate', NULL)",
@@ -414,6 +414,70 @@ class DatabaseHelper {
         "INSERT OR REPLACE INTO app_metadata (key, value) VALUES ('schemaVersion', '11')",
       );
     }
+    if (oldVersion < 12) {
+      await _backfillUpfrontPaymentEvents(db);
+      await db.execute(
+        "INSERT OR REPLACE INTO app_metadata (key, value) VALUES ('schemaVersion', '12')",
+      );
+    }
+  }
+
+  Future<void> backfillUpfrontPaymentEvents() async {
+    final db = await database;
+    await _backfillUpfrontPaymentEvents(db);
+  }
+
+  Future<void> _backfillUpfrontPaymentEvents(Database db) async {
+    final rows = await db.rawQuery('''
+      SELECT t.*
+      FROM transactions t
+      WHERE t.amountPaid IS NOT NULL
+        AND t.amountPaid > 0
+        AND (t.legacyPaidBaseline IS NULL OR t.legacyPaidBaseline = 0)
+        AND NOT EXISTS (
+          SELECT 1 FROM payment_events e WHERE e.transactionId = t.id
+        )
+    ''');
+    for (final row in rows) {
+      final txId = row['id'] as int?;
+      final paid = (row['amountPaid'] as num?)?.toDouble() ?? 0.0;
+      if (txId == null || paid <= 0) continue;
+      final dateStr = (row['paymentReceivedDate'] as String?) ??
+          (row['date'] as String?) ??
+          DateTime.now().toIso8601String();
+      final createdStr = (row['createdAt'] as String?) ?? dateStr;
+      await _insertUpfrontPaymentEvent(
+        db,
+        transactionId: txId,
+        amount: paid,
+        paymentMethod: (row['paymentMethod'] as String?) ?? 'Cash',
+        paymentDate: dateStr,
+        createdAt: createdStr,
+      );
+    }
+  }
+
+  Future<void> _insertUpfrontPaymentEvent(
+    Database db, {
+    required int transactionId,
+    required double amount,
+    required String paymentMethod,
+    required String paymentDate,
+    required String createdAt,
+  }) async {
+    await db.insert(
+      'payment_events',
+      {
+        'transactionId': transactionId,
+        'amount': amount,
+        'paymentMethod': paymentMethod,
+        'paymentReference': null,
+        'paymentNote': 'Upfront payment at entry',
+        'paymentDate': paymentDate,
+        'createdAt': createdAt,
+      },
+      conflictAlgorithm: ConflictAlgorithm.fail,
+    );
   }
 
   Future<void> mergeDuplicateParties() async {
@@ -655,6 +719,18 @@ class DatabaseHelper {
       'paymentReceivedAt': transaction.paymentReceivedAt?.toIso8601String(),
     };
     final insertedId = await db.insert('transactions', row);
+    if ((transaction.amountPaid ?? 0) > 0 &&
+        (transaction.legacyPaidBaseline ?? 0) <= 0) {
+      await _insertUpfrontPaymentEvent(
+        db,
+        transactionId: insertedId,
+        amount: transaction.amountPaid!,
+        paymentMethod: transaction.paymentMethod,
+        paymentDate: (transaction.paymentReceivedDate ?? transaction.date)
+            .toIso8601String(),
+        createdAt: transaction.createdAt?.toIso8601String() ?? now,
+      );
+    }
     _notifyLocalMutation();
     return insertedId;
   }
@@ -731,6 +807,20 @@ class DatabaseHelper {
       where: 'id = ?',
       whereArgs: [id],
     );
+    if (events.isEmpty &&
+        legacyBaseline <= 0 &&
+        transaction.paymentMethod.toLowerCase() != 'credit' &&
+        transaction.totalAmount > 0) {
+      await _insertUpfrontPaymentEvent(
+        db,
+        transactionId: id,
+        amount: transaction.totalAmount,
+        paymentMethod: transaction.paymentMethod,
+        paymentDate:
+            (transaction.paymentReceivedDate ?? DateTime.now()).toIso8601String(),
+        createdAt: now,
+      );
+    }
     _notifyLocalMutation();
   }
 

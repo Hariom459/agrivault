@@ -28,7 +28,7 @@ Commodity reference benchmarks in `lib/services/market_insights_service.dart` ar
 
 | Package | Role in AgriVault | License / Registry |
 |---|---|---|
-| `sqflite` & `path` | Local multi-tenant SQLite relational ledger (`Schema v11`) | [pub.dev/packages/sqflite](https://pub.dev/packages/sqflite) |
+| `sqflite` & `path` | Local multi-tenant SQLite relational ledger (`Schema v12`) | [pub.dev/packages/sqflite](https://pub.dev/packages/sqflite) |
 | `firebase_core`, `firebase_auth`, `firebase_storage`, `google_sign_in` | User authentication and tenant-scoped cloud snapshot backup/restore | [firebase.google.com](https://firebase.google.com/) |
 | `provider` | Reactive state propagation (`ProfileProvider`, `LocaleProvider`) | [pub.dev/packages/provider](https://pub.dev/packages/provider) |
 | `fl_chart` | Interactive bar charts and analytical visualizations | [pub.dev/packages/fl_chart](https://pub.dev/packages/fl_chart) |

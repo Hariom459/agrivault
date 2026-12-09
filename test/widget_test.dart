@@ -1,4 +1,5 @@
 import 'package:agrivault/models/party_model.dart';
+import 'package:agrivault/models/payment_event_model.dart';
 import 'package:agrivault/models/transaction_model.dart';
 import 'package:agrivault/pages/history_page.dart';
 import 'package:agrivault/pages/party_directory_page.dart';
@@ -484,6 +485,77 @@ void main() {
       expect(adapter.restoreCount, 1);
       expect(sync.state, SyncState.synced);
       sync.dispose();
+    });
+
+    test('ExportService reconciles upfront Cash, ledger settlements, and legacy baselines cleanly', () {
+      final d = DateTime(2026, 12, 8);
+      final transactions = [
+        // Upfront cash order with no separate ledger event
+        Transaction(
+          id: 1,
+          customerName: 'Ramesh',
+          grainType: 'Wheat',
+          quantity: 10,
+          paymentMethod: 'Cash',
+          totalAmount: 25000,
+          date: d,
+          paymentStatus: PaymentStatus.paid,
+          amountPaid: 25000,
+          outstandingAmount: 0,
+        ),
+        // Credit order partially settled via a ledger payment event
+        Transaction(
+          id: 2,
+          customerName: 'Suresh',
+          grainType: 'Bajra',
+          quantity: 10,
+          paymentMethod: 'Credit',
+          totalAmount: 20000,
+          date: d,
+          paymentStatus: PaymentStatus.partiallyPaid,
+          amountPaid: 8000,
+          outstandingAmount: 12000,
+        ),
+        // Pre-ledger historical transaction
+        Transaction(
+          id: 3,
+          customerName: 'Mahesh',
+          grainType: 'Maize',
+          quantity: 5,
+          paymentMethod: 'Cash',
+          totalAmount: 10000,
+          date: d,
+          paymentStatus: PaymentStatus.paid,
+          amountPaid: 10000,
+          outstandingAmount: 0,
+          legacyPaidBaseline: 10000,
+        ),
+      ];
+      final events = [
+        PaymentEvent(
+          id: 10,
+          transactionId: 2,
+          amount: 8000,
+          paymentMethod: 'Online',
+          paymentReference: 'UTR12345',
+          paymentDate: d,
+          createdAt: d,
+        ),
+      ];
+
+      final workbook = ExportService.buildWorkbookFromLists(transactions, events);
+      final metrics = {
+        for (final row in workbook.summarySheet) row['Metric'] ?? '': row['Value'] ?? ''
+      };
+
+      expect(metrics['Total Trade Value'], '55000.00');
+      expect(metrics['Total Collected'], '43000.00');
+      expect(metrics['Total Outstanding'], '12000.00');
+      expect(metrics['Recorded Payment Ledger'], '8000.00');
+      expect(metrics['Direct Upfront Payments (No Ledger Row)'], '25000.00');
+      expect(metrics['Pre-Ledger Historical Paid'], '10000.00');
+      expect(metrics['Verified Collections Total'], '43000.00');
+      expect(metrics['Audit Cross-Check Status'], 'PASS (Matched)');
     });
   });
 }

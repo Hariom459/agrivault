@@ -22,14 +22,14 @@ flowchart TB
     subgraph Domain["Services & Business Logic"]
         Auth["AuthService (Firebase Auth + Google Sign-In)"]
         Sync["SyncService (2s Debounced Queue + Fresh-Device Restore)"]
-        Backup["BackupService (v7–v11 JSON Snapshot & Deduplication)"]
+        Backup["BackupService (v7–v12 JSON Snapshot & Deduplication)"]
         IntelSvc["CustomerIntelligenceService (Health Scoring Engine)"]
         MarketSvc["MarketInsightsService (Open-Meteo + MSP / DGFT)"]
         ExportSvc["ExportService (PDF & 3-Sheet Excel Generator)"]
     end
 
     subgraph Storage["Isolated Local & Cloud Persistence"]
-        DB["DatabaseHelper (SQLite Schema v11)"]
+        DB["DatabaseHelper (SQLite Schema v12)"]
         LocalFile["agrivault_<uid>.db / agrivault_guest.db"]
         Cloud["Firebase Storage: users/<uid>/backups/latest.json"]
         Weather["Open-Meteo Forecast API"]
@@ -67,7 +67,7 @@ To prevent cross-account data exposure on shared physical devices, AgriVault enf
 
 ---
 
-## SQLite Schema Evolution (v1 – v11)
+## SQLite Schema Evolution (v1 – v12)
 
 `DatabaseHelper._initDB` manages SQLite schema upgrades idempotently using `_addColumnIfNotExists` where columns are appended, ensuring upgrades from any historical schema succeed without duplicate-column errors.
 
@@ -82,6 +82,7 @@ To prevent cross-account data exposure on shared physical devices, AgriVault enf
 | **v9** | Added `legacyPaidBaseline` for accurate partial-payment reconciliation |
 | **v10** | Added `idx_transactions_partyId` index and `_mergeDuplicatePartiesByName` deduplicating records by `normalizedName` |
 | **v11** | Added `tradeDirection` (`sale` vs. `purchase`) on `transactions` |
+| **v12** | Backfilled initial `payment_events` rows for upfront paid transactions & unified export reconciliation |
 
 ---
 

@@ -169,15 +169,21 @@ WorkbookData _buildWorkbook(_IsolateData data) {
   double totalOutstanding = 0;
   double totalCollected = 0;
   double legacyCash = 0;
+  double directEntryCash = 0;
 
   final List<Map<String, String>> txSheet = [];
   for (var t in filteredTransactions) {
+    final paid = t.amountPaid ?? 0;
+    final baseline = t.legacyPaidBaseline ?? 0;
     totalTrade += t.totalAmount;
-    totalCollected += (t.amountPaid ?? 0);
+    totalCollected += paid;
     totalOutstanding += (t.outstandingAmount ?? 0);
-    legacyCash += (t.legacyPaidBaseline ?? 0);
+    legacyCash += baseline;
 
     final eventCount = t.id != null ? (eventsByTransaction[t.id!]?.length ?? 0) : 0;
+    if (eventCount == 0 && baseline <= 0 && paid > 0) {
+      directEntryCash += paid;
+    }
     final opLabel = t.tradeDirection != null
         ? '${t.mode.label} (${t.tradeDirection!.label})'
         : t.mode.label;
@@ -220,7 +226,8 @@ WorkbookData _buildWorkbook(_IsolateData data) {
   }
 
   // 6. Build Summary Sheet
-  final double discrepancy = (totalCollected - (legacyCash + ledgerCash)).abs();
+  final double accountedCollected = legacyCash + ledgerCash + directEntryCash;
+  final double discrepancy = (totalCollected - accountedCollected).abs();
   final bool hasLedgerFilters = filter.paymentFromDate != null ||
       filter.paymentToDate != null ||
       (filter.paymentMethod != null && filter.paymentMethod!.isNotEmpty) ||
@@ -230,7 +237,7 @@ WorkbookData _buildWorkbook(_IsolateData data) {
   if (hasLedgerFilters) {
     reconciliationStatus = 'FILTERED DATASET';
   } else {
-    reconciliationStatus = discrepancy < 0.01 ? 'PASS' : 'FAIL';
+    reconciliationStatus = discrepancy < 0.01 ? 'PASS (Matched)' : 'FAIL';
   }
 
   final List<Map<String, String>> summarySheet = [
@@ -240,19 +247,27 @@ WorkbookData _buildWorkbook(_IsolateData data) {
       'Metric': 'Total Outstanding',
       'Value': totalOutstanding.toStringAsFixed(2),
     },
-    {'Metric': 'Legacy Cash Baseline', 'Value': legacyCash.toStringAsFixed(2)},
-    {'Metric': 'Ledger Cash Flow', 'Value': ledgerCash.toStringAsFixed(2)},
     {'Metric': '', 'Value': ''},
-    {'Metric': 'RECONCILIATION VALIDATION', 'Value': ''},
+    {'Metric': 'COLLECTION BREAKDOWN & AUDIT', 'Value': ''},
     {
-      'Metric': 'Legacy Cash + Ledger Cash',
-      'Value': (legacyCash + ledgerCash).toStringAsFixed(2),
+      'Metric': 'Recorded Payment Ledger',
+      'Value': ledgerCash.toStringAsFixed(2),
     },
+    if (directEntryCash > 0.009)
+      {
+        'Metric': 'Direct Upfront Payments (No Ledger Row)',
+        'Value': directEntryCash.toStringAsFixed(2),
+      },
+    if (legacyCash > 0.009)
+      {
+        'Metric': 'Pre-Ledger Historical Paid',
+        'Value': legacyCash.toStringAsFixed(2),
+      },
     {
-      'Metric': 'Equals Total Collected',
-      'Value': totalCollected.toStringAsFixed(2),
+      'Metric': 'Verified Collections Total',
+      'Value': accountedCollected.toStringAsFixed(2),
     },
-    {'Metric': 'Status', 'Value': reconciliationStatus},
+    {'Metric': 'Audit Cross-Check Status', 'Value': reconciliationStatus},
   ];
 
   return WorkbookData(
@@ -290,6 +305,16 @@ class ExportService {
       _buildWorkbook,
       _IsolateData(transactions, events, filter),
     );
+  }
+
+  /// Generates a workbook directly from supplied transactions & events (useful for testing).
+  @visibleForTesting
+  static WorkbookData buildWorkbookFromLists(
+    List<Transaction> transactions,
+    List<PaymentEvent> events, {
+    ExportFilter filter = const ExportFilter(),
+  }) {
+    return _buildWorkbook(_IsolateData(transactions, events, filter));
   }
 
   /// Fetches transactions matching the given filter.
